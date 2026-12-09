@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ app_name }}</title>
+<style>
+  :root{
+    --bg:#f6f3ee; --card:#fffdf9; --ink:#1d1b18; --muted:#6f6a62; --line:#e4ded4;
+    --accent:#1f4d3a; --accent-ink:#fff; --soft:#eef3ef; --warn:#9a3b1b; --warn-soft:#fbeee8;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:36px 20px 60px}
+  header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:26px}
+  h1{font-family:Georgia,"Times New Roman",serif;font-weight:600;font-size:34px;letter-spacing:-.5px;margin:0;line-height:1.15}
+  .sub{color:var(--muted);margin-top:4px}
+  .iconbtn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;cursor:pointer;color:var(--ink);font:inherit}
+  .iconbtn:hover{border-color:var(--ink)}
+  .platforms{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+  .pf{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13px;color:var(--muted);transition:.2s}
+  .pf i{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .pf.on{color:var(--ink);border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .inputrow{display:flex;gap:8px}
+  .inputrow input{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:13px 14px;font:inherit;background:#fff;color:var(--ink)}
+  .inputrow input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+  .btn{border:0;border-radius:10px;padding:12px 18px;font:600 15px/1 inherit;font-family:inherit;cursor:pointer;background:var(--accent);color:var(--accent-ink);white-space:nowrap}
+  .btn:disabled{opacity:.5;cursor:default}
+  .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  .btn.ghost:hover{border-color:var(--ink)}
+  .btn.big{width:100%;padding:16px;font-size:16px;margin-top:18px}
+  .hint{color:var(--muted);font-size:13px;margin-top:10px}
+  .err{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:11px 14px;margin-top:14px;font-size:14px;display:none}
+  .media{display:none;margin-top:16px}
+  .meta{display:flex;gap:16px}
+  .thumb{width:168px;aspect-ratio:16/10;border-radius:10px;background:#e9e4db center/cover no-repeat;flex-shrink:0;overflow:hidden}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .meta h2{font-size:17px;margin:2px 0 6px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .tags{display:flex;flex-wrap:wrap;gap:6px;font-size:12.5px;color:var(--muted)}
+  .tags span{background:var(--soft);padding:2px 9px;border-radius:999px}
+  .label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:20px 0 8px;font-weight:600}
+  .seg{display:flex;flex-wrap:wrap;gap:8px}
+  .opt{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 14px;cursor:pointer;font:inherit;color:var(--ink);text-align:left}
+  .opt small{display:block;color:var(--muted);font-size:12px}
+  .opt.on{border-color:var(--accent);background:var(--soft);box-shadow:0 0 0 1px var(--accent) inset}
+  .opt:disabled{opacity:.4;cursor:default}
+  .prog{display:none;margin-top:16px}
+  .bar{height:10px;background:#ece6dc;border-radius:99px;overflow:hidden;margin:10px 0 8px}
+  .bar div{height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .3s}
+  .bar.indet div{width:35%;animation:slide 1.1s ease-in-out infinite}
+  @keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
+  .progline{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;gap:10px}
+  .done{display:none;margin-top:16px;background:var(--soft);border-color:#cfe0d5}
+  .done b{display:block;margin-bottom:4px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .hist{margin-top:30px}
+  .hist h3{font-family:Georgia,serif;font-weight:600;font-size:20px;margin:0}
+  .histhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .hitem{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .hitem:last-child{border-bottom:0}
+  .hitem .t{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hitem .s{color:var(--muted);font-size:12.5px}
+  .hitem .grow{min-width:0;flex:1}
+  .link{background:none;border:0;color:var(--accent);cursor:pointer;font:600 13px inherit;font-family:inherit;padding:4px 6px}
+  .empty{color:var(--muted);font-size:14px;padding:8px 0}
+  dialog{border:1px solid var(--line);border-radius:var(--radius);padding:22px;max-width:460px;width:92%;background:var(--card);color:var(--ink)}
+  dialog::backdrop{background:rgba(29,27,24,.35)}
+  dialog h3{margin:0 0 4px;font-family:Georgia,serif;font-weight:600}
+  dialog label{display:block;font-weight:600;font-size:14px;margin:16px 0 6px}
+  dialog input,dialog select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+  .foot{margin-top:28px;color:var(--muted);font-size:12.5px;line-height:1.6}
+  .foot code{background:#ece6dc;padding:1px 6px;border-radius:6px}
+  @media (max-width:560px){
+    h1{font-size:27px}.meta{flex-direction:column}.thumb{width:100%}
+    .inputrow{flex-wrap:wrap}.inputrow input{flex-basis:100%}.inputrow .btn{flex:1}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>{{ app_name }}</h1>
+      <div class="sub">Tempel link sosmed, pilih format dan kualitas, ambil videonya.</div>
+    </div>
+    <button class="iconbtn" id="btnSettings" title="Pengaturan">⚙ Pengaturan</button>
+  </header>
+
+  <div class="platforms" id="platforms">
+    <span class="pf" data-p="youtube"><i style="background:#d6322b"></i>YouTube</span>
+    <span class="pf" data-p="tiktok"><i style="background:#111"></i>TikTok</span>
+    <span class="pf" data-p="instagram"><i style="background:#c13584"></i>Instagram</span>
+    <span class="pf" data-p="facebook"><i style="background:#1d64d8"></i>Facebook</span>
+    <span class="pf" data-p="pinterest"><i style="background:#c8232c"></i>Pinterest</span>
+    <span class="pf" data-p="telegram"><i style="background:#2aa3d8"></i>Telegram</span>
+  </div>
+
+  <div class="card">
+    <div class="inputrow">
+      <input id="url" type="url" placeholder="https://..." autocomplete="off" spellcheck="false">
+      <button class="btn ghost" id="btnPaste">Tempel</button>
+      <button class="btn" id="btnCheck">Cek Link</button>
+    </div>
+    <div class="hint" id="hint">Mendukung video, reels, shorts, postingan foto/carousel, pin, dan video kanal Telegram publik.</div>
+    <div class="err" id="err"></div>
+
+    <div class="media" id="media">
+      <div class="meta">
+        <div class="thumb" id="thumb"></div>
+        <div>
+          <h2 id="title"></h2>
+          <div class="tags" id="tags"></div>
+        </div>
+      </div>
+
+      <div class="label">Format</div>
+      <div class="seg" id="formats"></div>
+
+      <div id="qualityBox">
+        <div class="label" id="qualityLabel">Kualitas</div>
+        <div class="seg" id="qualities"></div>
+      </div>
+
+      <button class="btn big" id="btnDownload">Unduh</button>
+    </div>
+
+    <div class="prog" id="prog">
+      <div class="progline"><b id="stage" style="color:var(--ink)">Menyiapkan...</b><span id="pct"></span></div>
+      <div class="bar" id="bar"><div></div></div>
+      <div class="progline"><span id="speed"></span><button class="link" id="btnCancel">Batalkan</button></div>
+    </div>
+  </div>
+
+  <div class="card done" id="done">
+    <b>Selesai diunduh</b>
+    <div id="doneInfo" class="hint" style="margin-top:0"></div>
+    <div class="row">
+      <button class="btn" id="btnSave">Simpan ke perangkat ini</button>
+      <button class="btn ghost" id="btnOpen">Buka folder</button>
+      <button class="btn ghost" id="btnAgain">Unduh link lain</button>
+    </div>
+  </div>
+
+  <div class="hist">
+    <div class="histhead"><h3>Riwayat</h3><button class="link" id="btnClear">Hapus riwayat</button></div>
+    <div class="card" id="histList" style="padding:6px 20px"></div>
+  </div>
+
+  <div class="foot" id="foot"></div>
+</div>
+
+<dialog id="dlg">
+  <h3>Pengaturan</h3>
+  <div class="hint" style="margin-top:0">Hanya bisa diubah dari laptop yang menjalankan aplikasi.</div>
+  <label for="setDir">Folder hasil unduhan</label>
+  <input id="setDir">
+  <label for="setCookie">Login dari browser (untuk konten Instagram/Facebook yang butuh login)</label>
+  <select id="setCookie">
+    <option value="">Tidak dipakai</option>
+    <option value="firefox">Firefox (paling andal)</option>
+    <option value="edge">Microsoft Edge</option>
+    <option value="chrome">Google Chrome</option>
+    <option value="brave">Brave</option>
+    <option value="opera">Opera</option>
+  </select>
+  <div class="hint">Untuk Chrome/Edge, tutup dulu browsernya sebelum mengunduh. Cara lain: taruh file <b>cookies.txt</b> di folder aplikasi.</div>
+  <div class="err" id="setErr"></div>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn ghost" id="btnSetCancel">Batal</button>
+    <button class="btn" id="btnSetSave">Simpan</button>
+  </div>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const state = { info:null, format:null, quality:null, job:null, timer:null, local:true };
+
+const FORMATS = {
+  mp4:  {label:"Video MP4", note:"Paling kompatibel"},
+  webm: {label:"Video WEBM", note:"Untuk web / Android"},
+  mp3:  {label:"Audio MP3", note:"Musik, rekaman suara"},
+  m4a:  {label:"Audio M4A", note:"Kualitas asli, lebih kecil"},
+  asli: {label:"Asli", note:"Tanpa konversi"},
+};
+
+function fmtDur(s){ if(!s) return ""; s=Math.round(s); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), d=s%60;
+  return (h? h+":"+String(m).padStart(2,"0") : m)+":"+String(d).padStart(2,"0"); }
+function fmtSize(b){ if(!b) return ""; const u=["B","KB","MB","GB"]; let i=0; while(b>=1024&&i<3){b/=1024;i++} return b.toFixed(i?1:0)+" "+u[i]; }
+function resLabel(h){ return h>=2160?"4K":h>=1440?"2K":h+"p"; }
+function showErr(el,msg){ el.textContent=msg; el.style.display=msg?"block":"none"; }
+
+async function api(path, body){
+  const r = await fetch(path, body===undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  const data = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(data.error || "Terjadi kesalahan ("+r.status+")");
+  return data;
+}
+
+function detect(url){
+  const map = [["youtube",/youtube\.com|youtu\.be/i],["tiktok",/tiktok\.com/i],["instagram",/instagram\.com|instagr\.am/i],
+    ["facebook",/facebook\.com|fb\.watch|fb\.com/i],["pinterest",/pinterest\.|pin\.it/i],["telegram",/t\.me|telegram\./i]];
+  const f = map.find(([,re])=>re.test(url)); return f?f[0]:null;
+}
+$("#url").addEventListener("input", e=>{
+  const p = detect(e.target.value);
+  document.querySelectorAll(".pf").forEach(el=>el.classList.toggle("on", el.dataset.p===p));
+});
+$("#url").addEventListener("keydown", e=>{ if(e.key==="Enter") check(); });
+
+$("#btnPaste").onclick = async ()=>{
+  try{ const t = await navigator.clipboard.readText(); $("#url").value=t.trim(); $("#url").dispatchEvent(new Event("input")); check(); }
+  catch{ $("#url").focus(); showErr($("#err"),"Browser tidak mengizinkan tempel otomatis. Tekan Ctrl+V di kotak link."); }
+};
+$("#btnCheck").onclick = check;
+
+async function check(){
+  const url = $("#url").value.trim();
+  showErr($("#err"),""); $("#done").style.display="none";
+  if(!url){ showErr($("#err"),"Tempel link dulu."); return; }
+  $("#btnCheck").disabled=true; $("#btnCheck").textContent="Memeriksa...";
+  $("#media").style.display="none";
+  try{
+    const info = await api("/api/info",{url});
+    state.info = info; renderInfo(info);
+  }catch(e){ showErr($("#err"), e.message); }
+  finally{ $("#btnCheck").disabled=false; $("#btnCheck").textContent="Cek Link"; }
+}
+
+function renderInfo(info){
+  $("#title").textContent = info.title;
+  const tags = [info.platform_name];
+  if(info.uploader) tags.push(info.uploader);
+  if(info.duration) tags.push(fmtDur(info.duration));
+  if(info.count>1) tags.push(info.count+" item");
+  tags.push(info.kind==="image"?"Gambar":info.kind==="audio"?"Audio":"Video");
+  $("#tags").innerHTML = tags.map(t=>`<span>${escapeHtml(String(t))}</span>`).join("");
+  const th = $("#thumb"); th.innerHTML="";
+  if(info.thumbnail){ const img=new Image(); img.referrerPolicy="no-referrer"; img.src=info.thumbnail; img.onerror=()=>img.remove(); th.appendChild(img); }
+
+  let allowed = info.kind==="image" ? ["asli"] : info.kind==="audio" ? ["mp3","m4a","asli"] : ["mp4","webm","mp3","m4a","asli"];
+  $("#formats").innerHTML = allowed.map(k=>`<button class="opt" data-f="${k}">${k==="asli"&&info.kind==="image"?"Gambar asli":FORMATS[k].label}<small>${k==="asli"&&info.kind==="image"?(info.count>1?"Dikemas dalam ZIP":"JPG/PNG/WEBP"):FORMATS[k].note}</small></button>`).join("");
+  document.querySelectorAll("#formats .opt").forEach(b=>b.onclick=()=>selectFormat(b.dataset.f));
+  selectFormat(allowed[0]);
+  $("#media").style.display="block";
+}
+
+function selectFormat(f){
+  state.format=f;
+  document.querySelectorAll("#formats .opt").forEach(b=>b.classList.toggle("on", b.dataset.f===f));
+  let opts=[];
+  if(f==="mp4"||f==="webm"){
+    $("#qualityLabel").textContent="Kualitas video";
+    opts=[{v:"best",l:"Terbaik",n:"Resolusi tertinggi"}].concat(state.info.heights.map(h=>({v:String(h),l:resLabel(h),n:h>=1080?"HD":h>=720?"HD ringan":"Hemat kuota"})));
+  }else if(f==="mp3"){
+    $("#qualityLabel").textContent="Kualitas audio";
+    opts=[{v:"320",l:"320 kbps",n:"Terbaik"},{v:"192",l:"192 kbps",n:"Standar"},{v:"128",l:"128 kbps",n:"Hemat ruang"}];
+  }
+  $("#qualityBox").style.display = opts.length? "block":"none";
+  $("#qualities").innerHTML = opts.map(o=>`<button class="opt" data-q="${o.v}">${o.l}<small>${o.n}</small></button>`).join("");
+  document.querySelectorAll("#qualities .opt").forEach(b=>b.onclick=()=>selectQuality(b.dataset.q));
+  selectQuality(f==="mp3"?"192":"best");
+}
+function selectQuality(q){
+  state.quality=q;
+  document.querySelectorAll("#qualities .opt").forEach(b=>b.classList.toggle("on", b.dataset.q===q));
+}
+
+$("#btnDownload").onclick = async ()=>{
+  showErr($("#err"),"");
+  try{
+    const r = await api("/api/download",{url:$("#url").value.trim(), format:state.format, quality:state.quality,
+      engine:state.info.engine, title:state.info.title});
+    state.job=r.job_id;
+    $("#media").style.display="none"; $("#prog").style.display="block";
+    setProgress(0,"Menyiapkan...",""); poll();
+  }catch(e){ showErr($("#err"), e.message); }
+};
+
+function setProgress(p, stage, speed){
+  $("#stage").textContent=stage;
+  const bar=$("#bar");
+  if(p===null||p===undefined){ bar.classList.add("indet"); bar.firstElementChild.style.width=""; $("#pct").textContent=""; }
+  else{ bar.classList.remove("indet"); bar.firstElementChild.style.width=Math.min(100,p).toFixed(1)+"%"; $("#pct").textContent=Math.floor(p)+"%"; }
+  $("#speed").textContent=speed||"";
+}
+
+function poll(){
+  clearTimeout(state.timer);
+  state.timer=setTimeout(async ()=>{
+    let j; try{ j=await api("/api/job/"+state.job); }catch{ return poll(); }
+    let sp=[]; if(j.speed) sp.push(fmtSize(j.speed)+"/s"); if(j.total) sp.push(fmtSize(j.downloaded)+" / "+fmtSize(j.total)); if(j.eta) sp.push("sisa "+fmtDur(j.eta));
+    setProgress(j.progress, j.stage, sp.join(" · "));
+    if(j.status==="done"){ onDone(j); }
+    else if(j.status==="error"){ $("#prog").style.display="none"; $("#media").style.display="block"; showErr($("#err"), j.error); }
+    else if(j.status==="cancelled"){ $("#prog").style.display="none"; $("#media").style.display="block"; }
+    else poll();
+  }, 700);
+}
+
+function onDone(j){
+  $("#prog").style.display="none"; $("#done").style.display="block";
+  $("#doneInfo").textContent = j.filename+" · "+fmtSize(j.size)+(j.files>1?" · "+j.files+" berkas dalam ZIP":"");
+  $("#btnOpen").style.display = state.local? "":"none";
+  $("#btnSave").onclick = ()=> location.href="/api/file/"+j.id;
+  $("#btnOpen").onclick = ()=> api("/api/open/"+j.id,{});
+  if(!state.local) location.href="/api/file/"+j.id;  // dari HP: langsung simpan
+  loadHistory();
+}
+$("#btnCancel").onclick = ()=> state.job && api("/api/cancel/"+state.job,{});
+$("#btnAgain").onclick = ()=>{ $("#done").style.display="none"; $("#url").value=""; $("#url").dispatchEvent(new Event("input")); $("#url").focus(); };
+
+async function loadHistory(){
+  const items = await api("/api/history");
+  $("#histList").innerHTML = items.length ? items.map(h=>`
+    <div class="hitem"><div class="grow"><div class="t">${escapeHtml(h.title)}</div>
+    <div class="s">${escapeHtml(h.platform)} · ${h.format.toUpperCase()} · ${fmtSize(h.size)} · ${h.time}${h.exists?"":" · berkas sudah dipindah/dihapus"}</div></div>
+    ${h.exists?`<button class="link" onclick="location.href='/api/file/${h.id}'">Simpan</button>${state.local?`<button class="link" onclick="api('/api/open/${h.id}',{})">Buka</button>`:""}`:""}</div>`).join("")
+    : `<div class="empty">Belum ada unduhan.</div>`;
+  $("#btnClear").style.display = items.length && state.local ? "" : "none";
+}
+$("#btnClear").onclick = async ()=>{ if(confirm("Hapus daftar riwayat? Berkas yang sudah diunduh tidak ikut terhapus.")){ await api("/api/history/clear",{}); loadHistory(); } };
+
+// Pengaturan
+$("#btnSettings").onclick = async ()=>{
+  const s = await api("/api/settings"); $("#setDir").value=s.download_dir; $("#setCookie").value=s.cookies_browser||"";
+  showErr($("#setErr"),""); $("#dlg").showModal();
+};
+$("#btnSetCancel").onclick = ()=> $("#dlg").close();
+$("#btnSetSave").onclick = async ()=>{
+  try{ await api("/api/settings",{download_dir:$("#setDir").value, cookies_browser:$("#setCookie").value}); $("#dlg").close(); }
+  catch(e){ showErr($("#setErr"), e.message); }
+};
+
+function escapeHtml(s){ return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+(async ()=>{
+  try{
+    const st = await api("/api/status"); state.local = st.local;
+    const parts = ["Mesin yt-dlp "+st.ytdlp, "FFmpeg "+(st.ffmpeg?"siap":"<b>tidak ditemukan</b>")];
+    if(st.local && st.lan_url) parts.push("Buka dari HP (Wi-Fi sama): <code>"+st.lan_url+"</code>");
+    if(st.cookies_file) parts.push("cookies.txt terpasang");
+    $("#foot").innerHTML = parts.join(" · ") + "<br>Unduh hanya konten milik sendiri atau yang Anda punya izin untuk menyimpannya.";
+    if(!st.local) $("#btnSettings").style.display="none";
+  }catch{}
+  loadHistory();
+})();
+</script>
+</body>
+</html>

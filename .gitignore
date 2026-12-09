@@ -1,0 +1,18 @@
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+android/captures/
+
+# Laptop (Python)
+desktop/.venv/
+desktop/_tmp/
+desktop/bin/
+desktop/settings.json
+desktop/riwayat.json
+desktop/cookies.txt
+__pycache__/
+*.pyc

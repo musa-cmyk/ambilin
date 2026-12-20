@@ -138,6 +138,22 @@ pub fn reveal(path: &Path) {
 }
 
 /// Friendlier messages for common yt-dlp errors.
+/// The technical line behind an error (shown under "Detail" so problems can be reported precisely).
+pub fn error_detail(raw: &str) -> String {
+    let ansi = Regex::new(r"\x1b\[[0-9;]*m").unwrap();
+    let msg = ansi.replace_all(raw, "");
+    let line = msg
+        .lines()
+        .rev()
+        .find(|l| l.contains("ERROR"))
+        .or_else(|| msg.lines().rev().find(|l| !l.trim().is_empty()))
+        .unwrap_or("")
+        .replace("ERROR: ", "");
+    // never show secrets that may appear in URLs
+    let q = Regex::new(r"(?i)([?&](token|sig|signature|key|access_token)=)[^&\s]+").unwrap();
+    q.replace_all(line.trim(), "${1}…").chars().take(300).collect()
+}
+
 pub fn clean_error(raw: &str) -> String {
     let ansi = Regex::new(r"\x1b\[[0-9;]*m").unwrap();
     let msg = ansi.replace_all(raw, "");
@@ -169,8 +185,26 @@ pub fn clean_error(raw: &str) -> String {
     if low.contains("404") || low.contains("not found") {
         return "Link tidak ditemukan (mungkin sudah dihapus atau salah ketik).".into();
     }
-    if ["unable to download", "timed out", "getaddrinfo", "connection", "network"].iter().any(|k| low.contains(k)) {
-        return "Gagal terhubung. Periksa koneksi internet, lalu coba lagi.".into();
+    if low.contains("subtitle") {
+        return "Subtitle tidak bisa diambil (sering dibatasi YouTube, terutama terjemahan otomatis). Coba lagi tanpa subtitle.".into();
+    }
+    if low.contains("429") || low.contains("too many requests") {
+        return "Platform sedang membatasi karena terlalu banyak permintaan. Tunggu beberapa menit, lalu klik Coba lagi.".into();
+    }
+    if low.contains("403") || low.contains("forbidden") {
+        return "Platform menolak unduhan (403). Klik Coba lagi; kalau tetap gagal, buka Pengaturan → Percepat YouTube atau tunggu mesin diperbarui.".into();
+    }
+    if low.contains("ffmpeg") || low.contains("postprocessing") || low.contains("conversion failed") {
+        return "Gagal mengolah berkas (potong/gabung/konversi). Klik Coba lagi, atau coba tanpa potongan/subtitle.".into();
+    }
+    if ["getaddrinfo", "timed out", "name resolution", "connection refused", "connection reset", "network is unreachable", "no route to host", "failed to resolve"]
+        .iter()
+        .any(|k| low.contains(k))
+    {
+        return "Gagal terhubung. Periksa koneksi internet, lalu klik Coba lagi.".into();
+    }
+    if low.contains("unable to download") {
+        return "Unduhan terputus atau ditolak platform. Klik Coba lagi; detail teknis ada di bawah.".into();
     }
     if msg.is_empty() {
         return "Terjadi kesalahan yang tidak diketahui.".into();
@@ -196,5 +230,9 @@ mod tests {
         assert_eq!(safe_name("a/b: c?  100%"), "a b c 100");
         assert_eq!(stamp().len(), 16);
         assert!(clean_error("ERROR: [Instagram] x: login required").contains("login"));
+        assert!(clean_error("ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests").contains("Subtitle"));
+        assert!(clean_error("ERROR: unable to download video data: HTTP Error 403: Forbidden").contains("403"));
+        assert!(clean_error("ERROR: [youtube] x: Unable to download API page: <urlopen error [Errno 11001] getaddrinfo failed>").contains("koneksi"));
+        assert!(error_detail("x\nERROR: fail https://a.b/v?sig=SECRET&x=1").contains("sig=…"));
     }
 }

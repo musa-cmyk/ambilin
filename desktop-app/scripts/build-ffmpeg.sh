@@ -36,7 +36,7 @@ source "$HERE/ffmpeg-components.sh"
   "${FF_COMPONENTS[@]}" \
   --enable-w32threads --enable-schannel --enable-libmp3lame --enable-encoder=libmp3lame \
   | tail -n 25
-make -j"$JOBS" ffmpeg
+make -j"$JOBS"
 "$HOST-strip" ffmpeg.exe
 cp ffmpeg.exe "$OUT/"
 cp COPYING.LGPLv2.1 "$OUT/FFMPEG-LICENSE.txt"

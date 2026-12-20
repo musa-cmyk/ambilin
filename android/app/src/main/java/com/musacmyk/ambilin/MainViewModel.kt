@@ -28,6 +28,18 @@ data class UiState(
     val hasCookies: Boolean = false,
     /** A link found on the clipboard that the user hasn't acted on yet. */
     val clipLink: String? = null,
+    // Extra options for the open link
+    val cutOn: Boolean = false,
+    val cutStart: String = "",
+    val cutEnd: String = "",
+    val precise: Boolean = false,
+    val subLang: String? = null,
+    val subEmbed: Boolean = true,
+    val saveThumb: Boolean = false,
+    val saveCaption: Boolean = false,
+    /** Chosen playlist/carousel items (1-based). */
+    val picked: Set<Int> = emptySet(),
+    val tab: Int = 0,
 ) {
     val links get() = Engine.links(url)
 }
@@ -122,7 +134,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val info = withContext(Dispatchers.IO) { Engine.info(ctx, url) }
                 val (fmt, q) = pickDefault(info)
-                _state.update { it.copy(phase = Phase.READY, info = info, format = fmt, quality = q) }
+                _state.update {
+                    it.copy(
+                        phase = Phase.READY, info = info, format = fmt, quality = q,
+                        cutOn = false, cutStart = "", cutEnd = "", subLang = null,
+                        saveThumb = prefs.getBoolean("thumb", false), saveCaption = prefs.getBoolean("caption", false),
+                        picked = info.entries.map { e -> e.index }.toSet(),
+                    )
+                }
             } catch (e: Throwable) {
                 _state.update { it.copy(phase = Phase.IDLE, error = e.message ?: "Gagal memeriksa link") }
             }
@@ -149,13 +168,80 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setQuality(q: String) = _state.update { it.copy(quality = q) }
 
+    fun setTab(i: Int) = _state.update { it.copy(tab = i) }
+    fun setCut(on: Boolean) = _state.update { it.copy(cutOn = on, error = null) }
+    fun setCutStart(t: String) = _state.update { it.copy(cutStart = t, error = null) }
+    fun setCutEnd(t: String) = _state.update { it.copy(cutEnd = t, error = null) }
+    fun setPrecise(on: Boolean) = _state.update { it.copy(precise = on) }
+    fun setSub(lang: String?) = _state.update { it.copy(subLang = lang) }
+    fun setSubEmbed(on: Boolean) = _state.update { it.copy(subEmbed = on) }
+    fun setThumb(on: Boolean) { prefs.edit().putBoolean("thumb", on).apply(); _state.update { it.copy(saveThumb = on) } }
+    fun setCaption(on: Boolean) { prefs.edit().putBoolean("caption", on).apply(); _state.update { it.copy(saveCaption = on) } }
+    fun togglePick(i: Int) = _state.update { it.copy(picked = if (i in it.picked) it.picked - i else it.picked + i) }
+    fun pickAll(all: Boolean) = _state.update { s -> s.copy(picked = if (all) s.info?.entries?.map { it.index }?.toSet().orEmpty() else emptySet()) }
+
+    /** Checks the options and turns them into [Extras]; returns null (with an error shown) when something is off. */
+    private fun buildExtras(s: UiState, info: MediaInfo): Extras? {
+        var start: Long? = null
+        var end: Long? = null
+        if (s.cutOn && info.canCut) {
+            start = Extras.parseTime(s.cutStart)
+            end = Extras.parseTime(s.cutEnd)
+            val dur = info.duration ?: Long.MAX_VALUE
+            val problem = when {
+                s.cutStart.isNotBlank() && start == null -> "Waktu mulai tidak valid. Tulis seperti 1:30 atau 0:45."
+                s.cutEnd.isNotBlank() && end == null -> "Waktu selesai tidak valid. Tulis seperti 2:15."
+                start == null && end == null -> "Isi waktu mulai atau selesai untuk memotong."
+                start != null && start >= dur -> "Waktu mulai melewati durasi video (${Extras.clock(dur)})."
+                start != null && end != null && end <= start -> "Waktu selesai harus setelah waktu mulai."
+                else -> null
+            }
+            if (problem != null) {
+                _state.update { it.copy(error = problem) }
+                return null
+            }
+            if (end != null && end >= dur) end = null
+            if (start == 0L) start = null
+        }
+        val isVideo = s.format == Fmt.MP4 || s.format == Fmt.ASLI
+        return Extras(
+            start = start, end = end, precise = s.precise,
+            subLang = s.subLang, subEmbed = s.subEmbed && isVideo,
+            thumbnail = s.saveThumb && info.platform != Platform.THREADS,
+            caption = s.saveCaption,
+        )
+    }
+
     // ------------------------------------------------------------ queue
     fun download() {
         val s = _state.value
         val info = s.info ?: return
+        val extras = buildExtras(s, info) ?: return
         remember(s.format, s.quality)
-        DownloadQueue.add(info.url, info.title, info.platform, info.thumbnail, s.format, s.quality)
-        _state.update { it.copy(phase = Phase.IDLE, url = "", info = null, error = null, notice = "Masuk antrean: ${info.title.take(40)}") }
+        val caption = DownloadQueue.captionText(info.title, info.uploader, info.url, info.description)
+        val notice: String
+        if (info.entries.isNotEmpty()) {
+            val chosen = info.entries.filter { it.index in s.picked }
+            if (chosen.isEmpty()) {
+                _state.update { it.copy(error = "Pilih minimal satu item.") }
+                return
+            }
+            if (chosen.all { it.url != null }) {
+                // Each video gets its own queue entry, file and progress.
+                chosen.forEach { e ->
+                    DownloadQueue.add(e.url!!, e.title, Platform.of(e.url), null, s.format, s.quality, extras.copy(caption = false))
+                }
+            } else {
+                val items = if (chosen.size == info.entries.size) null else chosen.joinToString(",") { it.index.toString() }
+                DownloadQueue.add(info.url, info.title, info.platform, info.thumbnail, s.format, s.quality,
+                    extras.copy(playlistItems = items), caption)
+            }
+            notice = "${chosen.size} item masuk antrean"
+        } else {
+            DownloadQueue.add(info.url, info.title, info.platform, info.thumbnail, s.format, s.quality, extras, caption)
+            notice = "Masuk antrean: ${info.title.take(40)}"
+        }
+        _state.update { it.copy(phase = Phase.IDLE, url = "", info = null, error = null, notice = notice) }
     }
 
     /** Several links pasted at once: queue them all with one format. */
@@ -180,6 +266,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun removeTask(id: String) = DownloadQueue.remove(id)
     fun clearFinished() = DownloadQueue.clearFinished()
     fun clearHistory() = DownloadQueue.clearHistory()
+    fun forget(uri: String) = DownloadQueue.forget(uri)
 
     fun clearNotice() = _state.update { it.copy(notice = null) }
 

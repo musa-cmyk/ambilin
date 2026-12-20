@@ -38,6 +38,9 @@ object OutputStore {
         "png" -> "image/png"
         "webp" -> "image/webp"
         "zip" -> "application/zip"
+        "txt" -> "text/plain"
+        "srt" -> "application/x-subrip"
+        "vtt" -> "text/vtt"
         else -> "application/octet-stream"
     }
 
@@ -59,7 +62,7 @@ object OutputStore {
         return saveFile(context, source)
     }
 
-    private fun saveFile(context: Context, source: File): SavedFile {
+    fun saveFile(context: Context, source: File): SavedFile {
         val mime = mimeOf(source.name)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) saveMediaStore(context, source, mime)
         else saveLegacy(context, source, mime)
@@ -121,7 +124,7 @@ data class HistoryItem(
     val time: String,
 )
 
-/** Last 60 downloads, kept in SharedPreferences as JSON. */
+/** Last 300 downloads, kept in SharedPreferences as JSON. */
 class History(context: Context) {
     private val prefs = context.getSharedPreferences("riwayat", Context.MODE_PRIVATE)
 
@@ -137,7 +140,16 @@ class History(context: Context) {
     }
 
     fun add(item: HistoryItem): List<HistoryItem> {
-        val items = (listOf(item) + load()).take(60)
+        save((listOf(item) + load()).take(300))
+        return load()
+    }
+
+    fun remove(uri: String): List<HistoryItem> {
+        save(load().filterNot { it.uri == uri })
+        return load()
+    }
+
+    private fun save(items: List<HistoryItem>) {
         val arr = JSONArray()
         for (h in items) {
             arr.put(
@@ -147,8 +159,7 @@ class History(context: Context) {
                     .put("size", h.size).put("time", h.time)
             )
         }
-        prefs.edit().putString("items", arr.toString()).apply()
-        return items
+        prefs.edit().putString("items", arr.toString()).commit()
     }
 
     fun clear() = prefs.edit().remove("items").apply()

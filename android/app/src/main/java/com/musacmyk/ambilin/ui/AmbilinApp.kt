@@ -1,10 +1,7 @@
 package com.musacmyk.ambilin.ui
 
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,7 +22,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -73,7 +73,6 @@ import coil.compose.AsyncImage
 import com.musacmyk.ambilin.DownloadTask
 import com.musacmyk.ambilin.Engine
 import com.musacmyk.ambilin.Fmt
-import com.musacmyk.ambilin.HistoryItem
 import com.musacmyk.ambilin.MainViewModel
 import com.musacmyk.ambilin.MediaInfo
 import com.musacmyk.ambilin.MediaKind
@@ -81,17 +80,6 @@ import com.musacmyk.ambilin.Phase
 import com.musacmyk.ambilin.Platform
 import com.musacmyk.ambilin.TaskStatus
 import com.musacmyk.ambilin.UiState
-
-private val PLATFORM_DOT = mapOf(
-    Platform.YOUTUBE to Color(0xFFD6322B),
-    Platform.TIKTOK to Color(0xFFFE2C55),
-    Platform.INSTAGRAM to Color(0xFFC13584),
-    Platform.FACEBOOK to Color(0xFF1D64D8),
-    Platform.X to Color(0xFF111111),
-    Platform.THREADS to Color(0xFF8A8A8A),
-    Platform.PINTEREST to Color(0xFFC8232C),
-    Platform.TELEGRAM to Color(0xFF2AA3D8),
-)
 
 @Composable
 fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
@@ -106,11 +94,16 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
         s.notice?.let { snack.showSnackbar(it); vm.clearNotice() }
     }
 
+    val rs = rememberResultsState()
+    val loader = rememberVideoLoader()
+    ResultsEffects(history, rs, vm)
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snack) },
     ) { pad ->
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize().imePadding(),
             contentPadding = PaddingValues(
                 start = 20.dp, end = 20.dp,
@@ -118,42 +111,35 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
                 bottom = pad.calculateBottomPadding() + 32.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { Header(onSettings = { showSettings = true }) }
-            item { Platforms(Platform.of(s.url)) }
-            s.clipLink?.let { link -> item { ClipBanner(link, vm) } }
-            item { InputCard(s, vm) }
-            if (tasks.isNotEmpty()) {
-                item {
-                    SectionHeader("Antrean", if (tasks.any { !it.active }) "Bersihkan yang selesai" else null, vm::clearFinished)
-                }
-                item {
-                    Panel(padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                        tasks.asReversed().forEachIndexed { i, t ->
-                            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            TaskRow(t, vm, context)
-                        }
-                    }
-                }
-            }
-            item { SectionHeader("Riwayat", if (history.isNotEmpty()) "Hapus riwayat" else null, vm::clearHistory) }
-            if (history.isEmpty()) {
-                item { Text("Belum ada unduhan.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) }
+            full { Header(onSettings = { showSettings = true }) }
+            full { Tabs(s.tab, tasks.count { it.active }, history.size, vm::setTab) }
+            if (s.tab == 1) {
+                resultsGrid(history, rs, loader, context, vm)
             } else {
-                item {
-                    Panel(padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                        history.forEachIndexed { i, h ->
-                            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            HistoryRow(h) { openUri(context, Uri.parse(h.uri), h.mime) }
+                full { Platforms(Platform.of(s.url)) }
+                s.clipLink?.let { link -> full { ClipBanner(link, vm) } }
+                full { InputCard(s, vm) }
+                if (tasks.isNotEmpty()) {
+                    full {
+                        SectionHeader("Antrean", if (tasks.any { !it.active }) "Bersihkan yang selesai" else null, vm::clearFinished)
+                    }
+                    full {
+                        Panel(padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                            tasks.asReversed().forEachIndexed { i, t ->
+                                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                TaskRow(t, vm, context)
+                            }
                         }
                     }
                 }
-            }
-            item {
-                Text(
-                    "Mesin yt-dlp ${s.engineVersion.ifBlank { "…" }}. Unduh hanya konten milik sendiri atau yang Anda punya izin untuk menyimpannya.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 17.sp,
-                )
+                full {
+                    Text(
+                        "Mesin yt-dlp ${s.engineVersion.ifBlank { "…" }}. Unduh hanya konten milik sendiri atau yang Anda punya izin untuk menyimpannya.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 17.sp,
+                    )
+                }
             }
         }
     }
@@ -200,23 +186,6 @@ private fun Platforms(active: Platform) {
                 Text(p.label, fontSize = 13.sp, color = ink)
             }
         }
-    }
-}
-
-@Composable
-private fun Panel(
-    modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.surface,
-    padding: PaddingValues = PaddingValues(18.dp),
-    content: @Composable () -> Unit,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = tint,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Column(Modifier.padding(padding)) { content() }
     }
 }
 
@@ -379,87 +348,6 @@ private fun MediaHeader(info: MediaInfo) {
     }
 }
 
-private data class Choice(val value: String, val label: String, val note: String)
-
-@Composable
-private fun Label(text: String) {
-    Text(text.uppercase(), fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ChoiceGroup(items: List<Choice>, selected: String, onPick: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.forEach { c ->
-            val on = c.value == selected
-            Column(
-                Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
-                    .border(
-                        if (on) 1.5.dp else 1.dp,
-                        if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        RoundedCornerShape(10.dp),
-                    )
-                    .clickable { onPick(c.value) }
-                    .padding(horizontal = 13.dp, vertical = 9.dp),
-            ) {
-                Text(c.label, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-                Text(c.note, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Options(s: UiState, info: MediaInfo, vm: MainViewModel) {
-    val formats = MainViewModel.formatsFor(info)
-    Label("Format")
-    ChoiceGroup(
-        formats.map {
-            if (it == Fmt.ASLI && info.kind == MediaKind.IMAGE) {
-                Choice(it.name, "Foto asli", if (info.count > 1) "${info.count} foto, dikemas ZIP" else "Resolusi asli")
-            } else {
-                val est = when (it) {
-                    Fmt.M4A -> info.sizes["m4a"]
-                    Fmt.ASLI -> info.sizes["best"]
-                    else -> null
-                }
-                Choice(it.name, it.label, est?.let { b -> "±" + size(b) } ?: it.note)
-            }
-        },
-        s.format.name,
-    ) { vm.setFormat(Fmt.valueOf(it)) }
-
-    val qualities = MainViewModel.qualitiesFor(info, s.format).map { q ->
-        when {
-            s.format == Fmt.MP3 -> Choice(q, "$q kbps", info.sizes["mp3_$q"]?.let { "±" + size(it) }
-                ?: when (q) { "320" -> "Terbaik"; "192" -> "Standar"; else -> "Hemat ruang" })
-            q == "best" -> Choice(q, "Terbaik", info.sizes["best"]?.let { "±" + size(it) } ?: "Resolusi tertinggi")
-            else -> {
-                val h = q.toInt()
-                Choice(q, resLabel(h), info.sizes[q]?.let { "±" + size(it) }
-                    ?: if (h >= 1080) "HD" else if (h >= 720) "HD ringan" else "Hemat kuota")
-            }
-        }
-    }
-    if (qualities.isNotEmpty()) {
-        Label(if (s.format == Fmt.MP3) "Kualitas audio" else "Kualitas video")
-        ChoiceGroup(qualities, s.quality, vm::setQuality)
-    }
-    if (info.sizes.isNotEmpty()) {
-        Text("Ukuran adalah perkiraan dan bisa sedikit berbeda.", fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-    }
-    Spacer(Modifier.height(18.dp))
-    Button(
-        onClick = vm::download,
-        modifier = Modifier.fillMaxWidth().height(54.dp),
-        shape = RoundedCornerShape(12.dp),
-    ) { Text("Unduh", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
-}
-
 @Composable
 private fun SectionHeader(title: String, action: String?, onAction: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
@@ -486,7 +374,8 @@ private fun TaskRow(t: DownloadTask, vm: MainViewModel, context: Context) {
                     overflow = TextOverflow.Ellipsis)
                 val status = when (t.status) {
                     TaskStatus.RUNNING -> t.stage + (t.progress?.let { " ${it.toInt()}%" } ?: "")
-                    TaskStatus.DONE -> "Selesai · " + (t.result?.let { size(it.size) } ?: "")
+                    TaskStatus.DONE -> "Selesai · " + (t.result?.let { size(it.size) } ?: "") +
+                        (if (t.extraCount > 0) " + ${t.extraCount} berkas tambahan" else "")
                     TaskStatus.FAILED -> t.error ?: "Gagal"
                     else -> t.stage
                 }
@@ -513,22 +402,6 @@ private fun TaskRow(t: DownloadTask, vm: MainViewModel, context: Context) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun HistoryRow(h: HistoryItem, onOpen: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 12.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(h.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${h.platform} · ${h.format} · ${size(h.size)} · ${h.time}", fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text("Buka", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
-            modifier = Modifier.padding(start = 12.dp))
     }
 }
 
@@ -569,31 +442,6 @@ private fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () ->
     )
 }
 
-// ---------------------------------------------------------------- helpers
-private fun openUri(context: Context, uri: Uri, mime: String) {
-    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-    try {
-        context.startActivity(intent)
-    } catch (e: ActivityNotFoundException) {
-        Toast.makeText(context, "Tidak ada aplikasi untuk membuka berkas ini", Toast.LENGTH_SHORT).show()
-    } catch (e: SecurityException) {
-        Toast.makeText(context, "Berkas sudah dipindah atau dihapus", Toast.LENGTH_SHORT).show()
-    }
-}
-
-private fun shareUri(context: Context, uri: Uri, mime: String) {
-    val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(send, "Bagikan").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-}
-
-private fun resLabel(h: Int) = when {
-    h >= 2160 -> "4K"
-    h >= 1440 -> "2K"
-    else -> "${h}p"
-}
-
 private fun duration(sec: Long): String {
     val h = sec / 3600
     val m = sec % 3600 / 60
@@ -601,11 +449,28 @@ private fun duration(sec: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
-private fun size(b: Long): String {
-    if (b <= 0) return "-"
-    val units = listOf("B", "KB", "MB", "GB")
-    var v = b.toDouble()
-    var i = 0
-    while (v >= 1024 && i < units.size - 1) { v /= 1024; i++ }
-    return if (i == 0) "$b B" else "%.1f %s".format(v, units[i])
+private fun LazyGridScope.full(content: @Composable () -> Unit) =
+    item(span = { GridItemSpan(maxLineSpan) }) { content() }
+
+@Composable
+private fun Tabs(selected: Int, running: Int, saved: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
+    ) {
+        listOf(
+            if (running > 0) "Unduh · $running berjalan" else "Unduh",
+            if (saved > 0) "Hasil · $saved" else "Hasil",
+        ).forEachIndexed { i, label ->
+            val on = i == selected
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                    .background(if (on) MaterialTheme.colorScheme.surface else Color.Transparent)
+                    .clickable { onSelect(i) }.padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }

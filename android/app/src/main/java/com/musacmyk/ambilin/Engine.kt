@@ -22,8 +22,49 @@ data class MediaInfo(
     val count: Int,
     /** Estimated bytes per choice: "best", "1080", …, "mp3_320", "m4a". Missing = unknown. */
     val sizes: Map<String, Long> = emptyMap(),
+    val description: String = "",
+    val subtitles: List<SubLang> = emptyList(),
+    /** Items of a playlist/carousel, when the link holds more than one. */
+    val entries: List<Entry> = emptyList(),
 ) {
     val hasVideo get() = kind == MediaKind.VIDEO
+    val canCut get() = kind != MediaKind.IMAGE && (duration ?: 0) > 0 && count == 1 && platform != Platform.THREADS
+}
+
+data class SubLang(val code: String, val name: String, val auto: Boolean)
+
+data class Entry(val index: Int, val title: String, val duration: Long?, val url: String?)
+
+/** Extra choices for one download. Times are in seconds. */
+data class Extras(
+    val start: Long? = null,
+    val end: Long? = null,
+    val precise: Boolean = false,
+    val subLang: String? = null,
+    val subEmbed: Boolean = true,
+    val thumbnail: Boolean = false,
+    val caption: Boolean = false,
+    val playlistItems: String? = null,
+) {
+    val hasCut get() = start != null || end != null
+
+    companion object {
+        /** "1:05", "01:02:03" or "75" → seconds; null when blank or invalid. */
+        fun parseTime(text: String): Long? {
+            val t = text.trim().replace('.', ':')
+            if (t.isEmpty()) return null
+            val parts = t.split(':').map { it.toLongOrNull() ?: return null }
+            if (parts.size > 3 || parts.any { it < 0 }) return null
+            return parts.fold(0L) { acc, v -> acc * 60 + v }
+        }
+
+        fun clock(sec: Long): String {
+            val h = sec / 3600
+            val m = sec % 3600 / 60
+            val s = sec % 60
+            return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+        }
+    }
 }
 
 enum class Platform(val label: String, val pattern: Regex) {
@@ -157,6 +198,14 @@ object Engine {
         val duration = ((info.opt("duration") ?: first.opt("duration")) as? Number)?.toLong()
         // Sizes only make sense for a single item with a format list.
         val sizes = if (entries == null) estimateSizes(info, duration) else emptyMap()
+        val list = if (items.size > 1) items.mapIndexed { i, e ->
+            Entry(
+                index = i + 1,
+                title = e.optString("title", "").takeIf { it.isNotBlank() && it != "null" } ?: "Item ${i + 1}",
+                duration = (e.opt("duration") as? Number)?.toLong(),
+                url = e.optString("url", "").takeIf { e.optString("_type") == "url" && it.startsWith("http") },
+            )
+        } else emptyList()
         return MediaInfo(
             url = url,
             platform = Platform.of(url),
@@ -168,7 +217,34 @@ object Engine {
             kind = if (hasVideo) MediaKind.VIDEO else MediaKind.AUDIO,
             count = if (entries != null) items.size else 1,
             sizes = sizes,
+            description = str("description"),
+            subtitles = if (entries == null) subtitleChoices(info) else emptyList(),
+            entries = list,
         )
+    }
+
+    private val LANG_NAMES = mapOf(
+        "id" to "Indonesia", "en" to "Inggris", "ar" to "Arab", "ms" to "Melayu", "jv" to "Jawa",
+        "ja" to "Jepang", "ko" to "Korea", "zh" to "Mandarin", "es" to "Spanyol", "fr" to "Prancis",
+        "de" to "Jerman", "hi" to "Hindi", "tr" to "Turki", "ru" to "Rusia", "pt" to "Portugis",
+    )
+
+    /** Indonesian and English first (made by the uploader if possible, else automatic), then other real ones. */
+    private fun subtitleChoices(info: JSONObject): List<SubLang> {
+        fun keys(name: String) = info.optJSONObject(name)?.keys()?.asSequence()?.filter { it != "live_chat" }?.toList().orEmpty()
+        val manual = keys("subtitles").map { it.substringBefore('-') }.toSet()
+        val auto = keys("automatic_captions").map { it.substringBefore('-') }.toSet()
+        val out = mutableListOf<SubLang>()
+        for (code in listOf("id", "en")) {
+            when (code) {
+                in manual -> out += SubLang(code, LANG_NAMES.getValue(code), auto = false)
+                in auto -> out += SubLang(code, LANG_NAMES.getValue(code), auto = true)
+            }
+        }
+        manual.filter { it !in setOf("id", "en") }.sorted().take(3).forEach {
+            out += SubLang(it, LANG_NAMES[it] ?: it.uppercase(), auto = false)
+        }
+        return out
     }
 
     private fun sizeOf(f: JSONObject, duration: Long?): Long {
@@ -226,6 +302,7 @@ object Engine {
         jobId: String,
         outBase: String? = null,
         headers: Map<String, String> = emptyMap(),
+        extras: Extras = Extras(),
         onProgress: (Float?, String) -> Unit,
     ): List<File> {
         workDir.mkdirs()
@@ -241,6 +318,7 @@ object Engine {
         req.addOption("--playlist-end", 100)
         req.addOption("--newline")
         for ((k, v) in headers) req.addOption("--add-header", "$k:$v")
+        applyExtras(req, extras, fmt, File(workDir, EXTRAS_DIR), name)
         val res = if (quality == "best") "res" else "res:$quality"
         when (fmt) {
             Fmt.MP4 -> {
@@ -275,6 +353,9 @@ object Engine {
                     line.startsWith("[Merger]") -> "Menggabungkan video + audio..."
                     line.startsWith("[ExtractAudio]") -> "Mengonversi audio..."
                     line.startsWith("[VideoRemuxer]") -> "Merapikan berkas..."
+                    line.startsWith("[EmbedSubtitle]") -> "Menanam subtitle..."
+                    line.startsWith("[info] Writing video subtitles") -> "Mengambil subtitle..."
+                    line.startsWith("[ThumbnailsConvertor]") || line.startsWith("[info] Writing video thumbnail") -> "Menyimpan thumbnail..."
                     line.startsWith("[download]") && line.contains("%") ->
                         if (part > 1) "Mengunduh bagian $part..." else "Mengunduh..."
                     else -> null
@@ -291,6 +372,38 @@ object Engine {
         }
         return finishedFiles(workDir)
     }
+
+    const val EXTRAS_DIR = "tambahan"
+
+    /** Cut, subtitles and thumbnail. Side files land in [extrasDir] and are saved next to the video. */
+    private fun applyExtras(req: YoutubeDLRequest, x: Extras, fmt: Fmt, extrasDir: File, name: String) {
+        if (x.hasCut) {
+            val from = Extras.clock(x.start ?: 0)
+            val to = x.end?.let { Extras.clock(it) } ?: "inf"
+            req.addOption("--download-sections", "*$from-$to")
+            if (x.precise) req.addOption("--force-keyframes-at-cuts")
+        }
+        x.playlistItems?.let { req.addOption("--playlist-items", it) }
+        val lang = x.subLang
+        if (lang != null) {
+            req.addOption("--write-subs")
+            req.addOption("--write-auto-subs")
+            req.addOption("--sub-langs", "$lang.*,$lang")
+            req.addOption("--sub-format", "srt/vtt/best")
+            req.addOption("--convert-subs", "srt")
+            req.addOption("-o", "subtitle:" + File(extrasDir, name).absolutePath)
+            if (x.subEmbed && (fmt == Fmt.MP4 || fmt == Fmt.ASLI)) req.addOption("--embed-subs")
+        }
+        if (x.thumbnail) {
+            req.addOption("--write-thumbnail")
+            req.addOption("--convert-thumbnails", "jpg")
+            req.addOption("-o", "thumbnail:" + File(extrasDir, name).absolutePath)
+        }
+    }
+
+    /** Subtitles, thumbnail and caption written beside the main file. */
+    fun extraFiles(workDir: File): List<File> =
+        File(workDir, EXTRAS_DIR).listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.sortedBy { it.name }.orEmpty()
 
     fun finishedFiles(workDir: File): List<File> {
         val files = workDir.listFiles()

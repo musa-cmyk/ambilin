@@ -30,6 +30,10 @@ data class DownloadTask(
     val stage: String = "Menunggu giliran",
     val result: SavedFile? = null,
     val error: String? = null,
+    val extras: Extras = Extras(),
+    /** Text for the caption file: title, uploader, source link and description. */
+    val caption: String? = null,
+    val extraCount: Int = 0,
 ) {
     val active get() = status == TaskStatus.QUEUED || status == TaskStatus.RUNNING
     val label get() = when (fmt) {
@@ -37,6 +41,10 @@ data class DownloadTask(
         Fmt.MP3 -> "MP3 $quality kbps"
         Fmt.M4A -> "M4A"
         Fmt.ASLI -> "Asli"
+    } + buildString {
+        if (extras.hasCut) append(" · " + Extras.clock(extras.start ?: 0) + "–" + (extras.end?.let { Extras.clock(it) } ?: "akhir"))
+        if (extras.subLang != null) append(" · sub " + extras.subLang)
+        extras.playlistItems?.let { append(" · item $it") }
     }
 }
 
@@ -65,10 +73,14 @@ object DownloadQueue {
         scope.launch { runLoop() }
     }
 
-    fun add(url: String, title: String, platform: Platform, thumbnail: String?, fmt: Fmt, quality: String): DownloadTask {
+    fun add(
+        url: String, title: String, platform: Platform, thumbnail: String?, fmt: Fmt, quality: String,
+        extras: Extras = Extras(), caption: String? = null,
+    ): DownloadTask {
         val task = DownloadTask(
             id = UUID.randomUUID().toString().take(12),
             url = url, title = title, platform = platform, thumbnail = thumbnail, fmt = fmt, quality = quality,
+            extras = extras, caption = caption,
         )
         _tasks.update { it + task }
         DownloadService.start(app)
@@ -99,6 +111,10 @@ object DownloadQueue {
 
     fun clearFinished() = _tasks.update { list -> list.filter { it.active } }
 
+    fun forget(uri: String) {
+        _history.value = store.remove(uri)
+    }
+
     fun clearHistory() {
         store.clear()
         _history.value = emptyList()
@@ -108,6 +124,17 @@ object DownloadQueue {
 
     private fun update(id: String, change: (DownloadTask) -> DownloadTask) =
         _tasks.update { list -> list.map { if (it.id == id) change(it) else it } }
+
+    fun captionText(title: String, uploader: String, url: String, description: String) = buildString {
+        appendLine("Judul     : $title")
+        if (uploader.isNotBlank()) appendLine("Pembuat   : $uploader")
+        appendLine("Sumber    : $url")
+        appendLine("Diunduh   : ${History.now()} (Ambilin)")
+        if (description.isNotBlank()) {
+            appendLine()
+            appendLine(description.trim())
+        }
+    }
 
     private suspend fun runLoop() {
         while (true) {
@@ -128,10 +155,12 @@ object DownloadQueue {
         try {
             Engine.init(app)
             var title = t.title
+            var caption = t.caption
             val files: List<File> = if (t.platform == Platform.THREADS) {
                 progress(null, "Membaca postingan Threads...")
                 val post = Threads.fetch(t.url)
                 title = post.title
+                caption = captionText(post.title, "@" + post.user, t.url, post.text)
                 update(id) { it.copy(title = post.title, thumbnail = it.thumbnail ?: post.images.firstOrNull()) }
                 val base = Engine.safeName(post.title)
                 if (post.videos.isNotEmpty()) {
@@ -148,16 +177,28 @@ object DownloadQueue {
                     progress(null, "Membaca link...")
                     val info = Engine.info(app, t.url)
                     title = info.title
+                    caption = captionText(info.title, info.uploader, t.url, info.description)
                     update(id) { it.copy(title = info.title, thumbnail = info.thumbnail) }
                 }
-                Engine.download(app, listOf(t.url), t.fmt, t.quality, workDir, id, onProgress = progress)
+                Engine.download(app, listOf(t.url), t.fmt, t.quality, workDir, id, extras = t.extras, onProgress = progress)
             }
             if (id in cancelled) throw CancellationException()
             update(id) { it.copy(progress = null, stage = "Menyimpan ke folder Download...") }
+            if (t.extras.caption && caption != null) {
+                File(workDir, Engine.EXTRAS_DIR).apply { mkdirs() }
+                    .resolve(Engine.safeName(title) + " - sumber.txt").writeText(caption)
+            }
             val saved = OutputStore.saveResult(app, files, title, workDir)
-            update(id) { it.copy(status = TaskStatus.DONE, stage = "Selesai", progress = 100f, result = saved) }
+            val extras = Engine.extraFiles(workDir).map { OutputStore.saveFile(app, it) }
+            update(id) {
+                it.copy(status = TaskStatus.DONE, stage = "Selesai", progress = 100f, result = saved, extraCount = extras.size)
+            }
+            val now = History.now()
+            for (x in extras.asReversed()) {
+                store.add(HistoryItem(title, t.platform.label, x.name.substringAfterLast('.').uppercase(), x.name, x.uri.toString(), x.mime, x.size, now))
+            }
             _history.value = store.add(
-                HistoryItem(title, t.platform.label, t.label, saved.name, saved.uri.toString(), saved.mime, saved.size, History.now())
+                HistoryItem(title, t.platform.label, t.label, saved.name, saved.uri.toString(), saved.mime, saved.size, now)
             )
         } catch (e: Throwable) {
             val wasCancelled = id in cancelled || e is YoutubeDL.CanceledException || e is CancellationException

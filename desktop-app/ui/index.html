@@ -60,6 +60,24 @@
   .done{display:none;margin-top:16px;background:var(--soft);border-color:#cfe0d5}
   .done b{display:block;margin-bottom:4px}
   .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .more{margin-top:18px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:#fff}
+  .more summary{cursor:pointer;padding:12px 0;font-weight:600;font-size:14px;color:var(--ink)}
+  .more[open] summary{border-bottom:1px solid var(--line)}
+  .more .inner{padding:4px 0 14px}
+  .more .two{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+  .more .two>div{flex:1;min-width:120px}
+  .more label{display:block;font-size:13px;font-weight:600;margin:12px 0 6px}
+  .more input,.more select{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;color:var(--ink)}
+  .smalllink{background:none;border:0;color:var(--accent);cursor:pointer;font:600 13px inherit;font-family:inherit;padding:0;margin-top:8px}
+  .qitem{padding:12px 0;border-bottom:1px solid var(--line)}
+  .qitem:last-child{border-bottom:0}
+  .qtop{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .qitem .bar{height:7px;margin:8px 0 4px}
+  .qitem .qerr{color:var(--warn);font-size:13px;margin-top:4px}
+  .badge{display:inline-block;background:var(--soft);color:var(--accent);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600;margin-left:6px}
+  dialog textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:13px/1.5 Consolas,ui-monospace,monospace;background:#fff;resize:vertical}
+  .check{display:flex;gap:8px;align-items:center;font-weight:600;font-size:14px;margin:16px 0 0}
+  .check input{width:auto}
   .hist{margin-top:30px}
   .hist h3{font-family:Georgia,serif;font-weight:600;font-size:20px;margin:0}
   .histhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
@@ -112,6 +130,7 @@
       <button class="btn" id="btnCheck">Cek Link</button>
     </div>
     <div class="hint" id="hint">Mendukung video, reels, shorts, Threads, X, postingan foto/carousel, pin, dan video kanal Telegram publik.</div>
+    <button class="smalllink" id="btnMany" type="button">＋ Banyak link sekaligus</button>
     <div class="err" id="err"></div>
     <div class="note" id="note" style="display:none"></div>
 
@@ -132,25 +151,39 @@
         <div class="seg" id="qualities"></div>
       </div>
 
+      <details class="more" id="more">
+        <summary>Opsi tambahan <span class="hint" id="moreSum" style="font-weight:400;margin-left:6px"></span></summary>
+        <div class="inner">
+          <div id="cutBox">
+            <label>Ambil sebagian saja (kosongkan untuk video utuh)</label>
+            <div class="two">
+              <div><label for="cutStart" style="font-weight:400;margin-top:0">Mulai</label><input id="cutStart" placeholder="0:00" inputmode="numeric"></div>
+              <div><label for="cutEnd" style="font-weight:400;margin-top:0">Selesai</label><input id="cutEnd" placeholder="akhir" inputmode="numeric"></div>
+            </div>
+            <div class="hint">Tulis seperti 2:10 atau 1:02:30. Potongan bisa bergeser 1–2 detik karena mengikuti titik potong video.</div>
+          </div>
+          <div id="subBox">
+            <label for="subMode">Subtitle</label>
+            <select id="subMode">
+              <option value="">Tanpa subtitle</option>
+              <option value="file">File terpisah (.srt), ikut di folder yang sama</option>
+              <option value="embed">Tempel ke dalam video</option>
+            </select>
+            <div class="hint" id="subAvail"></div>
+          </div>
+        </div>
+      </details>
+
       <div class="sizeline" id="sizeLine"></div>
       <button class="btn big" id="btnDownload">Unduh</button>
+      <div class="hint" style="text-align:center">Unduhan masuk antrean. Selagi berjalan, Anda bisa langsung memeriksa link berikutnya.</div>
     </div>
 
-    <div class="prog" id="prog">
-      <div class="progline"><b id="stage" style="color:var(--ink)">Menyiapkan...</b><span id="pct"></span></div>
-      <div class="bar" id="bar"><div></div></div>
-      <div class="progline"><span id="speed"></span><button class="link" id="btnCancel">Batalkan</button></div>
-    </div>
   </div>
 
-  <div class="card done" id="done">
-    <b>Selesai diunduh</b>
-    <div id="doneInfo" class="hint" style="margin-top:0"></div>
-    <div class="row">
-      <button class="btn" id="btnSave">Buka berkas</button>
-      <button class="btn ghost" id="btnOpen">Tampilkan di folder</button>
-      <button class="btn ghost" id="btnAgain">Unduh link lain</button>
-    </div>
+  <div class="hist" id="queueBox" style="display:none">
+    <div class="histhead"><h3>Antrean</h3><button class="link" id="btnQClear">Bersihkan yang selesai</button></div>
+    <div class="card" id="queueList" style="padding:6px 20px"></div>
   </div>
 
   <div class="hist">
@@ -161,10 +194,32 @@
   <div class="foot" id="foot"></div>
 </div>
 
+<dialog id="dlgMany">
+  <h3>Banyak link sekaligus</h3>
+  <label for="manyUrls">Tempel link, satu per baris</label>
+  <textarea id="manyUrls" rows="7" placeholder="https://www.youtube.com/watch?v=...&#10;https://www.tiktok.com/@.../video/...&#10;https://www.instagram.com/reel/..."></textarea>
+  <label for="manyFmt">Format</label>
+  <select id="manyFmt">
+    <option value="mp4">Video MP4</option>
+    <option value="mp3">Audio MP3</option>
+    <option value="m4a">Audio M4A</option>
+  </select>
+  <label for="manyQ">Kualitas</label>
+  <select id="manyQ"></select>
+  <div class="hint">Link diperiksa satu per satu saat gilirannya tiba. Kualitas yang dipilih adalah batas atas: kalau tidak tersedia, dipakai yang terdekat di bawahnya. Postingan foto otomatis diunduh sebagai gambar.</div>
+  <div class="err" id="manyErr"></div>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn ghost" id="btnManyCancel" type="button">Batal</button>
+    <button class="btn" id="btnManyGo" type="button">Tambahkan ke antrean</button>
+  </div>
+</dialog>
+
 <dialog id="dlg">
   <h3>Pengaturan</h3>
   <label for="setDir">Folder hasil unduhan</label>
   <input id="setDir">
+  <label class="check"><input type="checkbox" id="setAutoClip"> Isi dan periksa otomatis link sosmed yang baru disalin</label>
+  <div class="hint">Saat jendela Ambilin dibuka atau diklik, link yang ada di clipboard langsung diperiksa.</div>
   <label>Percepat YouTube</label>
   <div class="hint" id="fastState" style="margin-top:4px"></div>
   <label for="setCookie">Login dari browser (hanya untuk Instagram, Facebook, dan X yang butuh login)</label>
@@ -189,7 +244,7 @@
 
 <script>
 const $ = s => document.querySelector(s);
-const state = { info:null, format:null, quality:null, job:null, timer:null, local:true };
+const state = { info:null, format:null, quality:null, timer:null, local:true, checking:false, autoClip:true, lastClip:null, seen:{} };
 
 // Links open in the normal browser, not inside the app window.
 document.addEventListener("click", e => {
@@ -226,16 +281,36 @@ $("#url").addEventListener("input", e=>{
 });
 $("#url").addEventListener("keydown", e=>{ if(e.key==="Enter") check(); });
 
+async function readClip(){
+  try{ const c = window.__TAURI__ && window.__TAURI__.clipboardManager; if(c) return (await c.readText()) || ""; }catch{}
+  try{ return await navigator.clipboard.readText(); }catch{}
+  return null;
+}
 $("#btnPaste").onclick = async ()=>{
-  try{ const t = await navigator.clipboard.readText(); $("#url").value=t.trim(); $("#url").dispatchEvent(new Event("input")); check(); }
-  catch{ $("#url").focus(); showErr($("#err"),"Browser tidak mengizinkan tempel otomatis. Tekan Ctrl+V di kotak link."); }
+  const t = await readClip();
+  if(t===null){ $("#url").focus(); showErr($("#err"),"Tempel otomatis tidak diizinkan. Tekan Ctrl+V di kotak link."); return; }
+  $("#url").value=t.trim(); state.lastClip=t.trim(); $("#url").dispatchEvent(new Event("input")); check();
 };
+const LINK_RE = /https?:\/\/\S*(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|instagr\.am|facebook\.com|fb\.watch|x\.com|twitter\.com|threads\.(net|com)|pinterest\.|pin\.it|t\.me)\S*/i;
+// A social link just copied elsewhere is filled in and checked when the window comes to the front.
+async function autoClip(){
+  if(!state.autoClip || state.checking || document.querySelector("dialog[open]")) return;
+  const t = await readClip(); if(!t) return;
+  const m = t.trim().match(LINK_RE); if(!m) return;
+  const link = m[0];
+  if(link===state.lastClip || link===$("#url").value.trim()){ state.lastClip=link; return; }
+  state.lastClip = link;
+  $("#url").value = link; $("#url").dispatchEvent(new Event("input")); check();
+}
+window.addEventListener("focus", ()=> setTimeout(autoClip, 150));
 $("#btnCheck").onclick = check;
 
 async function check(){
   const url = $("#url").value.trim();
-  showErr($("#err"),""); $("#done").style.display="none";
+  showErr($("#err"),"");
   if(!url){ showErr($("#err"),"Tempel link dulu."); return; }
+  if(state.checking) return;
+  state.checking = true;
   $("#btnCheck").disabled=true; $("#btnCheck").textContent="Memeriksa...";
   $("#media").style.display="none"; hideNote();
   const yt = /youtube\.com|youtu\.be/i.test(url);
@@ -252,7 +327,7 @@ async function check(){
     else if(yt && !state.fast && Date.now()-t0 > 8000) showFastTip(false);
     else hideNote();
   }catch(e){ showErr($("#err"), e.message); hideNote(); }
-  finally{ clearInterval(tick); $("#btnCheck").disabled=false; $("#btnCheck").textContent="Cek Link"; }
+  finally{ state.checking=false; clearInterval(tick); $("#btnCheck").disabled=false; $("#btnCheck").textContent="Cek Link"; }
 }
 
 function showNote(html){ $("#note").innerHTML=html; $("#note").style.display="block"; }
@@ -276,6 +351,7 @@ function renderFastSetting(){
 }
 
 function renderInfo(info){
+  $("#cutStart").value=""; $("#cutEnd").value=""; $("#subMode").value=""; $("#more").open=false;
   $("#title").textContent = info.title;
   const tags = [info.platform_name];
   if(info.uploader) tags.push(info.uploader);
@@ -303,10 +379,43 @@ function approx(b){ return b ? "±"+fmtSize(b) : ""; }
 function updateSizeLine(){
   const el=$("#sizeLine"); if(!state.info){ el.innerHTML=""; return; }
   if(state.info.kind==="image"){ el.innerHTML=""; return; }
-  const b=sizeOf(state.format,state.quality);
-  el.innerHTML = b ? "Perkiraan ukuran berkas: <b>"+approx(b)+"</b>"
+  let b=sizeOf(state.format,state.quality);
+  const part = cutFraction();
+  if(b && part<1) b = b*part;
+  el.innerHTML = b ? "Perkiraan ukuran berkas: <b>"+approx(b)+"</b>"+(part<1?" (bagian yang dipotong saja)":"")
     : (state.info.count>1 ? "Ukuran belum bisa dihitung untuk daftar putar/banyak video." : "Ukuran belum diketahui untuk link ini; terlihat saat mulai mengunduh.");
 }
+function timeSec(t){ t=(t||"").trim().replace(/\./g,":"); if(!t) return null; let s=0; for(const p of t.split(":")){ const v=Number(p); if(!isFinite(v)||p==="") return NaN; s=s*60+v; } return s; }
+function cutFraction(){
+  const d = state.info && state.info.duration; if(!d) return 1;
+  const a = timeSec($("#cutStart").value), b = timeSec($("#cutEnd").value);
+  if(a===null && b===null) return 1;
+  if(Number.isNaN(a)||Number.isNaN(b)) return 1;
+  const len = Math.max(0, Math.min(b===null?d:b, d) - (a||0));
+  return Math.max(0.01, Math.min(1, len/d));
+}
+function updateMore(){
+  const i = state.info; if(!i) return;
+  const video = state.format==="mp4"||state.format==="asli";
+  const canCut = i.kind!=="image" && i.engine==="yt-dlp" && i.count===1;
+  const subs = (i.sub_langs||[]);
+  const canSub = video && subs.length>0 && i.engine==="yt-dlp" && i.count===1;
+  $("#cutBox").style.display = canCut? "":"none";
+  $("#subBox").style.display = canSub? "":"none";
+  if(!canSub) $("#subMode").value="";
+  $("#subAvail").textContent = subs.length ? "Tersedia: "+subs.map(s=>s.name+(s.auto?" (otomatis)":"")).join(", ")+"." : "";
+  $("#more").style.display = (canCut||canSub)? "":"none";
+  if(i.duration) $("#cutEnd").placeholder = fmtDur(i.duration);
+  const sum=[];
+  const a=$("#cutStart").value.trim(), b=$("#cutEnd").value.trim();
+  if(canCut && (a||b)) sum.push("✂ "+(a||"0:00")+"–"+(b||"akhir"));
+  if(canSub && $("#subMode").value) sum.push($("#subMode").value==="embed"?"subtitle ditempel":"subtitle .srt");
+  $("#moreSum").textContent = sum.join(" · ");
+  updateSizeLine();
+}
+["cutStart","cutEnd"].forEach(id=>$("#"+id).addEventListener("input", updateMore));
+$("#subMode").addEventListener("change", updateMore);
+
 function selectFormat(f){
   state.format=f;
   document.querySelectorAll("#formats .opt").forEach(b=>b.classList.toggle("on", b.dataset.f===f));
@@ -327,53 +436,113 @@ function selectFormat(f){
 function selectQuality(q){
   state.quality=q;
   document.querySelectorAll("#qualities .opt").forEach(b=>b.classList.toggle("on", b.dataset.q===q));
-  updateSizeLine();
+  updateMore();
 }
 
 $("#btnDownload").onclick = async ()=>{
   showErr($("#err"),"");
+  const i = state.info;
+  const body = {url:$("#url").value.trim(), format:state.format, quality:state.quality, engine:i.engine, title:i.title};
+  if($("#cutBox").style.display!=="none"){ body.start=$("#cutStart").value; body.end=$("#cutEnd").value; }
+  if($("#subBox").style.display!=="none") body.subs=$("#subMode").value;
   try{
-    const r = await api("/api/download",{url:$("#url").value.trim(), format:state.format, quality:state.quality,
-      engine:state.info.engine, title:state.info.title});
-    state.job=r.job_id;
-    $("#media").style.display="none"; $("#prog").style.display="block";
-    setProgress(0,"Menyiapkan...",""); poll();
+    await api("/api/download", body);
+    // Ready for the next link right away; the queue shows progress.
+    $("#media").style.display="none"; state.info=null;
+    $("#url").value=""; $("#url").dispatchEvent(new Event("input"));
+    showNote("✓ <b>"+escapeHtml(i.title)+"</b> masuk antrean. Tempel link berikutnya kapan saja.");
+    setTimeout(hideNote, 6000);
+    pollQueue(true);
   }catch(e){ showErr($("#err"), e.message); }
 };
 
-function setProgress(p, stage, speed){
-  $("#stage").textContent=stage;
-  const bar=$("#bar");
-  if(p===null||p===undefined){ bar.classList.add("indet"); bar.firstElementChild.style.width=""; $("#pct").textContent=""; }
-  else{ bar.classList.remove("indet"); bar.firstElementChild.style.width=Math.min(100,p).toFixed(1)+"%"; $("#pct").textContent=Math.floor(p)+"%"; }
-  $("#speed").textContent=speed||"";
+// ---------- Antrean
+const ACTIVE = ["queued","downloading","processing"];
+function qLine(j){
+  const parts=[escapeHtml(j.platform||"")];
+  if(j.format) parts.push((j.format==="asli"?"Asli":j.format.toUpperCase())+(j.format==="mp4"&&j.quality&&j.quality!=="best"?" "+resLabel(Number(j.quality)):"")+(j.format==="mp3"&&j.quality?" "+j.quality+" kbps":""));
+  if(j.cut) parts.push("✂ sebagian");
+  if(j.subs) parts.push(j.subs==="embed"?"subtitle ditempel":"subtitle .srt");
+  return parts.join(" · ");
 }
-
-function poll(){
+function renderQueue(list){
+  $("#queueBox").style.display = list.length? "":"none";
+  $("#btnQClear").style.display = list.some(j=>!ACTIVE.includes(j.status))? "":"none";
+  const rank = j => j.status==="downloading"||j.status==="processing" ? 0 : j.status==="queued" ? 1 : 2;
+  const ordered = list.map((j,i)=>[j,i]).sort((a,b)=> rank(a[0])-rank(b[0]) || (rank(a[0])===2 ? b[1]-a[1] : a[1]-b[1])).map(x=>x[0]);
+  $("#queueList").innerHTML = ordered.map(j=>{
+    let status="", extra="", actions="";
+    if(j.status==="queued"){ status = "Menunggu giliran"+(j.position?" (#"+j.position+")":""); actions=`<button class="link" onclick="cancelJob('${j.id}')">Batalkan</button>`; }
+    else if(j.status==="downloading"||j.status==="processing"){
+      const pct = (j.progress===null||j.progress===undefined)? null : j.progress;
+      const sp=[]; if(j.speed) sp.push(fmtSize(j.speed)+"/s"); if(j.total) sp.push(fmtSize(j.downloaded)+" / "+fmtSize(j.total)); if(j.eta) sp.push("sisa "+fmtDur(j.eta));
+      status = escapeHtml(j.stage||"")+(pct!==null?" "+Math.floor(pct)+"%":"");
+      extra = `<div class="bar ${pct===null?"indet":""}"><div style="width:${pct===null?"":Math.min(100,pct).toFixed(1)+"%"}"></div></div><div class="hitem s" style="padding:0;border:0;color:var(--muted);font-size:12.5px">${sp.join(" · ")}</div>`;
+      actions=`<button class="link" onclick="cancelJob('${j.id}')">Batalkan</button>`;
+    }
+    else if(j.status==="done"){
+      status = "✓ Selesai · "+escapeHtml(j.filename||"")+" · "+fmtSize(j.size)+(j.files>1?" · "+j.files+" berkas dalam ZIP":"")+(j.subs_files?" · +"+j.subs_files+" subtitle":"");
+      actions = `<button class="link" onclick="api('/api/openfile/${j.id}',{})">Buka</button><button class="link" onclick="api('/api/open/${j.id}',{})">Folder</button>`;
+    }
+    else if(j.status==="error"){ status="Gagal"; extra=`<div class="qerr">${escapeHtml(j.error||"")} <a class="link" href="#" onclick="Standar.openReport();return false">Laporkan masalah</a></div>`; }
+    else status="Dibatalkan";
+    return `<div class="qitem"><div class="qtop"><div class="grow" style="min-width:0;flex:1"><div class="hitem t" style="padding:0;border:0;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(j.title||j.url||"")}</div>
+      <div style="color:var(--muted);font-size:12.5px">${qLine(j)}</div><div style="font-size:13px;margin-top:2px">${status}</div></div><div>${actions}</div></div>${extra}</div>`;
+  }).join("");
+}
+async function cancelJob(id){ try{ await api("/api/cancel/"+id,{}); }catch{} pollQueue(true); }
+async function pollQueue(now){
   clearTimeout(state.timer);
-  state.timer=setTimeout(async ()=>{
-    let j; try{ j=await api("/api/job/"+state.job); }catch{ return poll(); }
-    let sp=[]; if(j.speed) sp.push(fmtSize(j.speed)+"/s"); if(j.total) sp.push(fmtSize(j.downloaded)+" / "+fmtSize(j.total)); if(j.eta) sp.push("sisa "+fmtDur(j.eta));
-    setProgress(j.progress, j.stage, sp.join(" · "));
-    if(j.status==="done"){ onDone(j); }
-    else if(j.status==="error"){ $("#prog").style.display="none"; $("#media").style.display="block"; showErr($("#err"), j.error);
-      $("#err").insertAdjacentHTML("beforeend", ' <a class="link" href="#" onclick="Standar.openReport();return false">Laporkan masalah</a>'); }
-    else if(j.status==="cancelled"){ $("#prog").style.display="none"; $("#media").style.display="block"; }
-    else poll();
-  }, 700);
+  const run = async ()=>{
+    let list=[]; try{ list = await api("/api/jobs"); }catch{}
+    for(const j of list){
+      if(j.status==="done" && !state.seen[j.id]){
+        state.seen[j.id]=true;
+        if(window.Standar) Standar.afterSuccess();
+        notify("Unduhan selesai", (j.filename||j.title||"")+" · "+fmtSize(j.size));
+        loadHistory();
+      }
+      if(j.status==="error" && !state.seen[j.id]){ state.seen[j.id]=true; notify("Unduhan gagal", (j.title||"")+": "+(j.error||"")); }
+    }
+    renderQueue(list);
+    if(list.some(j=>ACTIVE.includes(j.status))) state.timer=setTimeout(run, 800);
+  };
+  if(now) run(); else state.timer=setTimeout(run, 800);
+}
+$("#btnQClear").onclick = async ()=>{ await api("/api/jobs/clear",{}); pollQueue(true); };
+
+// Windows notification, only when Ambilin is in the background
+async function notify(title, body){
+  if(document.hasFocus()) return;
+  const n = window.__TAURI__ && window.__TAURI__.notification; if(!n) return;
+  try{
+    let ok = await n.isPermissionGranted();
+    if(!ok) ok = (await n.requestPermission())==="granted";
+    if(ok) n.sendNotification({title, body});
+  }catch{}
 }
 
-function onDone(j){
-  if(window.Standar) Standar.afterSuccess();
-  $("#prog").style.display="none"; $("#done").style.display="block";
-  $("#doneInfo").textContent = j.filename+" · "+fmtSize(j.size)+(j.files>1?" · "+j.files+" berkas dalam ZIP":"");
-  $("#btnOpen").style.display = state.local? "":"none";
-  $("#btnSave").onclick = ()=> api("/api/openfile/"+j.id,{});
-  $("#btnOpen").onclick = ()=> api("/api/open/"+j.id,{});
-  loadHistory();
+// ---------- Banyak link
+function fillManyQ(){
+  const f=$("#manyFmt").value;
+  const o = f==="mp4" ? [["best","Terbaik"],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"]]
+          : f==="mp3" ? [["320","320 kbps"],["192","192 kbps"],["128","128 kbps"]] : [["best","Asli (terbaik)"]];
+  $("#manyQ").innerHTML = o.map(([v,l])=>`<option value="${v}">${l}</option>`).join("");
+  $("#manyQ").value = f==="mp4"?"720":f==="mp3"?"192":"best";
 }
-$("#btnCancel").onclick = ()=> state.job && api("/api/cancel/"+state.job,{});
-$("#btnAgain").onclick = ()=>{ $("#done").style.display="none"; $("#url").value=""; $("#url").dispatchEvent(new Event("input")); $("#url").focus(); };
+$("#manyFmt").onchange = fillManyQ;
+$("#btnMany").onclick = ()=>{ fillManyQ(); showErr($("#manyErr"),""); $("#dlgMany").showModal(); $("#manyUrls").focus(); };
+$("#btnManyCancel").onclick = ()=> $("#dlgMany").close();
+$("#btnManyGo").onclick = async ()=>{
+  const urls = $("#manyUrls").value.split(/\s+/).map(u=>u.trim()).filter(u=>/^https?:\/\//i.test(u));
+  if(!urls.length){ showErr($("#manyErr"),"Belum ada link. Tempel satu link per baris."); return; }
+  try{
+    const r = await api("/api/download-many",{urls, format:$("#manyFmt").value, quality:$("#manyQ").value});
+    $("#dlgMany").close(); $("#manyUrls").value="";
+    showNote("✓ "+r.job_ids.length+" link masuk antrean."); setTimeout(hideNote, 6000);
+    pollQueue(true);
+  }catch(e){ showErr($("#manyErr"), e.message); }
+};
 
 async function loadHistory(){
   const items = await api("/api/history");
@@ -389,11 +558,13 @@ $("#btnClear").onclick = async ()=>{ if(confirm("Hapus daftar riwayat? Berkas ya
 // Pengaturan
 $("#btnSettings").onclick = async ()=>{
   const s = await api("/api/settings"); $("#setDir").value=s.download_dir; $("#setCookie").value=s.cookies_browser||"";
+  $("#setAutoClip").checked = s.auto_clip!==false;
   renderFastSetting(); showErr($("#setErr"),""); $("#dlg").showModal();
 };
 $("#btnSetCancel").onclick = ()=> $("#dlg").close();
 $("#btnSetSave").onclick = async ()=>{
-  try{ await api("/api/settings",{download_dir:$("#setDir").value, cookies_browser:$("#setCookie").value}); $("#dlg").close(); }
+  try{ await api("/api/settings",{download_dir:$("#setDir").value, cookies_browser:$("#setCookie").value, auto_clip:$("#setAutoClip").checked});
+    state.autoClip = $("#setAutoClip").checked; $("#dlg").close(); }
   catch(e){ showErr($("#setErr"), e.message); }
 };
 
@@ -409,7 +580,11 @@ async function refreshStatus(){
       + '<a class="link" href="#" onclick="Standar.openAbout();return false">Tentang</a>';
   }catch{}
 }
-(async ()=>{ await refreshStatus(); loadHistory(); })();
+(async ()=>{
+  await refreshStatus(); loadHistory(); pollQueue(true);
+  try{ const s = await api("/api/settings"); state.autoClip = s.auto_clip!==false; }catch{}
+  autoClip();
+})();
 </script>
 <script src="static/standar.js"></script>
 </body>

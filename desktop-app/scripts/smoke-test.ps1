@@ -29,7 +29,23 @@ $common = @("--enable-file-urls", "--no-warnings", "--ffmpeg-location", $ffmpeg,
 & $ffmpeg -hide_banner -loglevel error -y -i (Join-Path $media "klip.mp4") -an -c copy "$out\v.mp4"
 & $ffmpeg -hide_banner -loglevel error -y -i (Join-Path $media "klip.webm") -vn -c copy "$out\a.webm"
 & $ffmpeg -hide_banner -loglevel error -y -i "$out\v.mp4" -i "$out\a.webm" -c copy -map 0:v:0 -map 1:a:0 "$out\merged.mkv"
-foreach ($f in @("opus2mp3.mp3", "aac2m4a.m4a", "webm2mp4.mp4", "merged.mkv")) {
+# Cut 0:01-0:04 (download-sections) and subtitles (vtt -> srt, embedded as mov_text)
+# (yt-dlp cuts only from http(s) links, as in real use: serve the test media over http)
+$srv = Start-Process -FilePath python -ArgumentList "-m", "http.server", "8765", "--bind", "127.0.0.1" -WorkingDirectory $media -PassThru -WindowStyle Hidden
+Start-Sleep -Seconds 3
+& $ytdlp @common -f "bv*+ba/b" --merge-output-format mp4 --download-sections "*1-4" -o "$out\potong.%(ext)s" "http://127.0.0.1:8765/klip.mp4"
+Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue
+$cutDur = (& $ffmpeg -hide_banner -i "$out\potong.mp4" 2>&1 | Select-String "Duration") -join ""
+Write-Host "Potongan: $cutDur"
+if ($cutDur -notmatch "00:00:0[2-4]") { throw "Potong klip tidak tepat: $cutDur" }
+& $ffmpeg -hide_banner -loglevel error -y -i (Join-Path $media "uji.id.vtt") "$out\uji.id.srt"
+if (-not (Select-String -Path "$out\uji.id.srt" -Pattern "Halo" -Quiet)) { throw "Konversi subtitle VTT ke SRT gagal" }
+& $ffmpeg -hide_banner -loglevel error -y -i (Join-Path $media "klip.mp4") -i "$out\uji.id.srt" -map 0 -map 1 -c copy -c:s mov_text -metadata:s:s:0 language=ind "$out\bersub.mp4"
+$subStream = (& $ffmpeg -hide_banner -i "$out\bersub.mp4" 2>&1 | Select-String "Subtitle") -join ""
+Write-Host "Subtitle tertempel: $subStream"
+if ($subStream -notmatch "mov_text") { throw "Subtitle tidak tertempel ke MP4" }
+
+foreach ($f in @("opus2mp3.mp3", "aac2m4a.m4a", "webm2mp4.mp4", "merged.mkv", "potong.mp4")) {
   $path = Join-Path $out $f
   if (-not (Test-Path $path) -or (Get-Item $path).Length -lt 10000) { throw "Konversi gagal: $f" }
   $probe = (& $ffmpeg -hide_banner -i $path 2>&1 | Select-String "Stream #") -join " | "

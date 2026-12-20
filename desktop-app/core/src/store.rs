@@ -67,6 +67,7 @@ impl Store {
         let mut s = json!({
             "download_dir": self.default_download_dir.to_string_lossy(),
             "cookies_browser": "",
+            "auto_clip": true,
         });
         if let Value::Object(saved) = self.settings.load() {
             for (k, v) in saved {

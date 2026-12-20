@@ -114,7 +114,8 @@ object Engine {
         ready = true
     }
 
-    fun version(context: Context): String = YoutubeDL.getInstance().versionName(context) ?: "?"
+    fun version(context: Context): String =
+        (YoutubeDL.getInstance().versionName(context) ?: "?").removePrefix("yt-dlp").trim()
 
     /** Returns true if a newer yt-dlp was installed. */
     fun update(context: Context): Boolean =
@@ -139,8 +140,9 @@ object Engine {
         return this
     }
 
-    fun info(context: Context, url: String): MediaInfo {
-        if (Platform.of(url) == Platform.THREADS) return Threads.fetch(url).toInfo(url)
+    fun info(context: Context, link: String): MediaInfo {
+        if (Platform.of(link) == Platform.THREADS) return Threads.fetch(link).toInfo(link)
+        val url = Web.expandShare(link)
         val req = YoutubeDLRequest(url)
             .addOption("--dump-single-json")
             .addOption("--flat-playlist")

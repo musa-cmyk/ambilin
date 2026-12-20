@@ -65,6 +65,22 @@ object Web {
         return Engine.finishedFiles(workDir)
     }
 
+    /**
+     * Short "share" links (instagram.com/share/…, facebook.com/share/…, fb.watch) redirect to the real post.
+     * Follow them once so yt-dlp gets an address it knows. Login pages are ignored.
+     */
+    fun expandShare(url: String): String {
+        val p = Platform.of(url)
+        val short = (p == Platform.INSTAGRAM || p == Platform.FACEBOOK) && (url.contains("/share/") || url.contains("fb.watch"))
+        if (!short) return url
+        return runCatching {
+            val conn = open(url)
+            val final = conn.url.toString()
+            conn.disconnect()
+            final.takeIf { it != url && !it.contains("login") && !it.contains("checkpoint") } ?: url
+        }.getOrDefault(url)
+    }
+
     fun unescapeHtml(s: String) = s.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
         .replace("&lt;", "<").replace("&gt;", ">")
 

@@ -43,11 +43,68 @@ object Threads {
     private val JSON_IMAGE = Regex("\"image_versions2\":\\{\"candidates\":\\[\\{[^\\]]*?\"url\":\"([^\"]+)\"")
     private val OG_VIDEO = Regex("<meta[^>]+property=\"og:video(?::secure_url)?\"[^>]+content=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
     private val OG_IMAGE = Regex("<meta[^>]+property=\"og:image\"[^>]+content=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
+    private val SHARE_URL = Regex("threads\\.(?:net|com)/(?:share|t)/([A-Za-z0-9_-]+)", RegexOption.IGNORE_CASE)
+    private val CANONICAL = Regex("<link[^>]+rel=\"canonical\"[^>]+href=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
+    private val OG_URL = Regex("<meta[^>]+property=\"og:url\"[^>]+content=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
     private val OG_DESC = Regex("<meta[^>]+property=\"og:description\"[^>]+content=\"([^\"]*)\"", RegexOption.IGNORE_CASE)
 
+    /**
+     * Links from Threads' share button (threads.com/share/KODE, or the older /t/KODE) point to the
+     * post's real address. Follow the redirect, or read the address from the page itself.
+     * Returns the post address (if found) and the page, which may already hold the media.
+     */
+    private fun resolveShare(url: String): Pair<String?, String?> {
+        val conn = try {
+            Web.open(url, headers)
+        } catch (e: Exception) {
+            throw EngineException("Gagal membuka link Threads. Periksa koneksi lalu coba lagi.")
+        }
+        val finalUrl = conn.url.toString()
+        if (POST_URL.containsMatchIn(finalUrl)) {
+            conn.disconnect()
+            return finalUrl to null
+        }
+        val html = conn.inputStream.bufferedReader().use { it.readText() }
+        val declared = (CANONICAL.find(html) ?: OG_URL.find(html))?.groupValues?.get(1)?.let(::unescape)
+        val post = declared?.takeIf { POST_URL.containsMatchIn(it) }
+            ?: POST_URL.find(unescapeJson(html))?.value?.let { "https://www.$it" }
+        return post to html
+    }
+
+    /** Media and text straight from a post page's embedded data (used for share pages and as a fallback). */
+    private fun readPage(html: String, videos: MutableSet<String>, images: MutableSet<String>): String {
+        JSON_VIDEO.find(html)?.let { videos += unescapeJson(it.groupValues[1]) }
+        if (videos.isEmpty()) OG_VIDEO.find(html)?.let { videos += unescape(it.groupValues[1]) }
+        if (videos.isEmpty()) {
+            JSON_IMAGE.find(html)?.let { images += unescapeJson(it.groupValues[1]) }
+            if (images.isEmpty()) OG_IMAGE.find(html)?.let { images += unescape(it.groupValues[1]) }
+        }
+        return OG_DESC.find(html)?.let { unescape(it.groupValues[1]) }.orEmpty()
+    }
+
     fun fetch(url: String): Post {
-        val m = POST_URL.find(url)
-            ?: throw EngineException("Link Threads harus berbentuk threads.com/@nama/post/kode.")
+        var postUrl = url
+        if (POST_URL.find(url) == null) {
+            if (!SHARE_URL.containsMatchIn(url)) {
+                throw EngineException("Ini bukan link postingan Threads. Buka postingannya, tekan ikon kirim → Salin tautan.")
+            }
+            val (resolved, html) = resolveShare(url)
+            if (resolved != null) {
+                postUrl = resolved
+            } else if (html != null) {
+                // Address unknown, but the share page itself may carry the video or photo.
+                val videos = LinkedHashSet<String>()
+                val images = LinkedHashSet<String>()
+                val text = readPage(html, videos, images)
+                if (videos.isEmpty() && images.isEmpty()) {
+                    throw EngineException("Postingan Threads ini tidak bisa dibaca. Pastikan postingannya publik, lalu coba lagi.")
+                }
+                val code = SHARE_URL.find(url)?.groupValues?.get(1).orEmpty()
+                return Post("threads", code, text.trim(), videos.toList(), images.toList())
+            }
+        }
+        val m = POST_URL.find(postUrl)
+            ?: throw EngineException("Postingan Threads ini tidak bisa dibaca. Pastikan postingannya publik, lalu coba lagi.")
         val (user, code) = m.destructured
         val videos = LinkedHashSet<String>()
         val images = LinkedHashSet<String>()
@@ -70,13 +127,8 @@ object Threads {
                 throw EngineException("Gagal membuka postingan Threads. Periksa koneksi, atau pastikan postingannya publik.")
             }
             // The first match belongs to the post itself; later ones are replies.
-            JSON_VIDEO.find(html)?.let { videos += unescapeJson(it.groupValues[1]) }
-            if (videos.isEmpty()) OG_VIDEO.find(html)?.let { videos += unescape(it.groupValues[1]) }
-            if (videos.isEmpty()) {
-                JSON_IMAGE.find(html)?.let { images += unescapeJson(it.groupValues[1]) }
-                if (images.isEmpty()) OG_IMAGE.find(html)?.let { images += unescape(it.groupValues[1]) }
-            }
-            if (text.isBlank()) OG_DESC.find(html)?.let { text = unescape(it.groupValues[1]) }
+            val desc = readPage(html, videos, images)
+            if (text.isBlank()) text = desc
         }
 
         if (videos.isEmpty() && images.isEmpty()) {

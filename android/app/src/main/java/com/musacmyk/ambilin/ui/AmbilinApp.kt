@@ -182,7 +182,9 @@ private fun Platforms(active: Platform) {
                     .border(if (on) 1.5.dp else 1.dp, if (on) ink else MaterialTheme.colorScheme.outline, CircleShape)
                     .padding(horizontal = 11.dp, vertical = 5.dp),
             ) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(PLATFORM_DOT[p] ?: ink))
+                // X's brand colour is black: use the text colour so it shows in dark mode too.
+                val dot = if (p == Platform.X) MaterialTheme.colorScheme.onSurface else PLATFORM_DOT[p] ?: ink
+                Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
                 Spacer(Modifier.width(6.dp))
                 Text(p.label, fontSize = 13.sp, color = ink)
             }
@@ -268,7 +270,7 @@ private fun InputCard(s: UiState, vm: MainViewModel) {
             }
         } else if (links.size <= 1) {
             Text(
-                "Tips: di TikTok/IG/YouTube/X tekan Bagikan → Ambilin. Saat ada link lain terbuka, link baru langsung masuk antrean.",
+                "Tips: di TikTok, IG, YouTube, X, atau Threads tekan Bagikan → Ambilin. Saat ada link lain terbuka, link baru langsung masuk antrean.",
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 18.sp,
             )
         }

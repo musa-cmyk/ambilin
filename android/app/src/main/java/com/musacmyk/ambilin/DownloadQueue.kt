@@ -184,9 +184,11 @@ object DownloadQueue {
                 Engine.finishedFiles(workDir)
             } else {
                 var kind = t.kind
+                var src = t.url
                 if (title.isBlank() || kind == null) {
                     progress(null, "Membaca link...")
                     val info = Engine.info(app, t.url)
+                    src = info.url
                     title = info.title
                     kind = info.kind
                     caption = captionText(info.title, info.uploader, t.url, info.description)
@@ -195,11 +197,11 @@ object DownloadQueue {
                 if (kind == MediaKind.IMAGE) {
                     if (t.fmt == Fmt.MP3 || t.fmt == Fmt.M4A) throw EngineException("Postingan ini berisi foto, bukan audio.")
                     progress(null, "Membaca foto...")
-                    val post = Photos.fetch(t.url) ?: throw EngineException("Foto di link ini tidak bisa dibaca. Coba login dulu di Pengaturan.")
+                    val post = Photos.fetch(src) ?: throw EngineException("Foto di link ini tidak bisa dibaca. Coba login dulu di Pengaturan.")
                     if (caption == null) caption = captionText(post.title, post.uploader, t.url, post.text)
-                    Web.downloadImages(post.images, workDir, Engine.safeName(title), Photos.headersFor(t.url), { id in cancelled }, progress)
+                    Web.downloadImages(post.images, workDir, Engine.safeName(title), Photos.headersFor(src), { id in cancelled }, progress)
                 } else {
-                    Engine.download(app, listOf(t.url), t.fmt, t.quality, workDir, id, extras = t.extras, onProgress = progress)
+                    Engine.download(app, listOf(src), t.fmt, t.quality, workDir, id, extras = t.extras, onProgress = progress)
                 }
             }
             if (id in cancelled) throw CancellationException()

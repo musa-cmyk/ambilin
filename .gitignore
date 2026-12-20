@@ -21,3 +21,8 @@ __pycache__/
 desktop/standar.json
 desktop/VERSION
 desktop/diagnostik.log
+
+# Tauri / Rust
+desktop-app/target/
+desktop-app/src-tauri/bin/
+desktop-app/src-tauri/gen/

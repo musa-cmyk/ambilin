@@ -1,0 +1,486 @@
+//! Runs the download tools: yt-dlp (video/audio), gallery-dl (photos, fetched on first use)
+//! and the Threads reader. Everything blocks; call from a worker thread.
+use crate::threads;
+use crate::util::{self, detect_platform, hidden};
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+use std::io::{BufRead, BufReader, Read};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+pub const GALLERY_DL_URL: &str = "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.exe";
+const VIDEO_LADDER: [u64; 8] = [2160, 1440, 1080, 720, 480, 360, 240, 144];
+
+#[derive(Clone)]
+pub struct Tools {
+    pub ytdlp: PathBuf,
+    pub ffmpeg: Option<PathBuf>,
+    pub qjs: Option<PathBuf>,
+    /// Where gallery-dl lives (or will be downloaded to on first use).
+    pub gallery_dl: PathBuf,
+    pub cookies_file: PathBuf,
+}
+
+/// What the UI needs while a download runs.
+pub trait Progress: Send + Sync {
+    fn update(&self, percent: Option<f64>, stage: &str, speed: Option<f64>, eta: Option<f64>, done: u64, total: u64);
+    fn cancelled(&self) -> bool;
+    fn set_child(&self, child: Option<Arc<Mutex<Child>>>);
+}
+
+impl Tools {
+    fn common(&self, url: &str, cookies_browser: &str) -> Vec<String> {
+        let mut a: Vec<String> = ["--no-warnings", "--no-colors", "--encoding", "utf-8", "--socket-timeout", "30", "--retries", "5"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        if let Some(f) = &self.ffmpeg {
+            a.extend(["--ffmpeg-location".into(), f.to_string_lossy().into()]);
+        }
+        if let Some(q) = &self.qjs {
+            a.extend(["--js-runtimes".into(), format!("quickjs:{}", q.to_string_lossy())]);
+        }
+        if self.cookies_file.exists() {
+            a.extend(["--cookies".into(), self.cookies_file.to_string_lossy().into()]);
+        } else if !cookies_browser.is_empty() {
+            a.extend(["--cookies-from-browser".into(), cookies_browser.into()]);
+        }
+        if detect_platform(url).0 == "youtube" {
+            a.push("--no-playlist".into());
+        }
+        a
+    }
+
+    pub fn ytdlp_version(&self) -> String {
+        hidden(&self.ytdlp)
+            .arg("--version")
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "?".into())
+    }
+
+    /// yt-dlp.exe updates itself (official builds). Returns its message.
+    pub fn self_update(&self) -> Result<String, String> {
+        let o = hidden(&self.ytdlp).arg("-U").output().map_err(|e| e.to_string())?;
+        let text = String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr);
+        if o.status.success() { Ok(text.trim().to_string()) } else { Err(text.trim().to_string()) }
+    }
+
+    // ------------------------------------------------------------------ cek link
+    pub fn info(&self, url: &str, cookies_browser: &str) -> Result<(Value, String), String> {
+        let (pkey, pname) = detect_platform(url);
+        if pkey == "threads" {
+            let p = threads::fetch(url)?;
+            return Ok((threads_summary(url, &p), String::new()));
+        }
+        let mut args = self.common(url, cookies_browser);
+        args.extend(["--dump-single-json", "--flat-playlist", "--skip-download", "--", url].map(String::from));
+        let out = hidden(&self.ytdlp).args(&args).output().map_err(|e| format!("yt-dlp tidak bisa dijalankan: {e}"))?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        if let Some(i) = stdout.find('{') {
+            if let Ok(info) = serde_json::from_str::<Value>(&stdout[i..]) {
+                let s = summarize(&info, url);
+                if s["has_video"] == true || s["has_audio"] == true {
+                    return Ok((s, String::new()));
+                }
+            }
+        }
+        // Photo posts: gallery-dl lists the image links.
+        if let Ok(urls) = self.gallery_urls(url, cookies_browser) {
+            let echo = urls.len() == 1 && bare(&urls[0]) == bare(url) && !looks_like_image(url);
+            if !urls.is_empty() && !echo {
+                return Ok((
+                    json!({
+                        "platform": pkey, "platform_name": pname, "title": format!("Postingan {pname}"),
+                        "uploader": "", "duration": null,
+                        "thumbnail": urls.iter().find(|u| looks_like_image(u)),
+                        "heights": [], "has_video": false, "has_audio": false,
+                        "count": urls.len(), "kind": "image", "engine": "gallery-dl",
+                    }),
+                    String::new(),
+                ));
+            }
+        }
+        Err(if stderr.trim().is_empty() { "Tidak ada media yang bisa diunduh dari link ini.".into() } else { stderr })
+    }
+
+    // ------------------------------------------------------------------ gallery-dl
+    /// Downloads gallery-dl.exe on first use (photos only). Not shipped in the installer.
+    pub fn ensure_gallery_dl(&self) -> Result<PathBuf, String> {
+        if self.gallery_dl.exists() {
+            return Ok(self.gallery_dl.clone());
+        }
+        if !cfg!(windows) {
+            return Ok(PathBuf::from("gallery-dl")); // from PATH when testing on Linux
+        }
+        if let Some(d) = self.gallery_dl.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        let resp = ureq::AgentBuilder::new()
+            .timeout(Duration::from_secs(120))
+            .try_proxy_from_env(true)
+            .build()
+            .get(GALLERY_DL_URL)
+            .call()
+            .map_err(|e| format!("Gagal mengunduh komponen foto: {e}"))?;
+        let mut bytes = Vec::new();
+        resp.into_reader().take(80 * 1024 * 1024).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        let tmp = self.gallery_dl.with_extension("part");
+        std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &self.gallery_dl).map_err(|e| e.to_string())?;
+        Ok(self.gallery_dl.clone())
+    }
+
+    fn gallery_args(&self, cookies_browser: &str) -> Vec<String> {
+        if self.cookies_file.exists() {
+            vec!["--cookies".into(), self.cookies_file.to_string_lossy().into()]
+        } else if !cookies_browser.is_empty() {
+            vec!["--cookies-from-browser".into(), cookies_browser.into()]
+        } else {
+            vec![]
+        }
+    }
+
+    fn gallery_urls(&self, url: &str, cookies_browser: &str) -> Result<Vec<String>, String> {
+        let exe = self.ensure_gallery_dl()?;
+        let out = hidden(&exe).args(self.gallery_args(cookies_browser)).args(["-g", url]).output().map_err(|e| e.to_string())?;
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(|l| l.trim().trim_start_matches("| ").to_string())
+            .filter(|l| l.starts_with("http"))
+            .collect())
+    }
+
+    // ------------------------------------------------------------------ unduh
+    /// Runs the download into `work` and returns the finished files.
+    #[allow(clippy::too_many_arguments)]
+    pub fn download(
+        &self, url: &str, fmt: &str, quality: &str, engine: &str, cookies_browser: &str, work: &Path, p: &dyn Progress,
+    ) -> Result<(Vec<PathBuf>, Option<String>), String> {
+        std::fs::create_dir_all(work).map_err(|e| e.to_string())?;
+        let mut title = None;
+        match engine {
+            "gallery-dl" => {
+                p.update(None, "Menyiapkan komponen foto...", None, None, 0, 0);
+                let exe = self.ensure_gallery_dl()?;
+                let mut args = self.gallery_args(cookies_browser);
+                args.extend(["-D".into(), work.to_string_lossy().into(), url.into()]);
+                p.update(None, "Mengunduh foto...", None, None, 0, 0);
+                self.run(&exe, &args, p, |_l| None)?;
+            }
+            "threads" => {
+                p.update(None, "Membaca postingan Threads...", None, None, 0, 0);
+                let post = threads::fetch(url)?;
+                title = Some(post.title());
+                let base = util::safe_name(&post.title());
+                if !post.videos.is_empty() {
+                    let mut args = self.common("", cookies_browser);
+                    args.extend(format_args(fmt, "best"));
+                    let tmpl = if post.videos.len() > 1 { format!("{base} %(autonumber)s.%(ext)s") } else { format!("{base}.%(ext)s") };
+                    args.extend(output_args(work, &tmpl));
+                    args.extend(["--add-header".into(), format!("User-Agent:{}", threads::UA)]);
+                    args.extend(["--add-header".into(), format!("Referer:{}", threads::REFERER)]);
+                    args.push("--".into());
+                    args.extend(post.videos.iter().cloned());
+                    self.run(&self.ytdlp, &args, p, parse_progress)?;
+                }
+                if !post.images.is_empty() && (post.videos.is_empty() || fmt == "mp4" || fmt == "asli") {
+                    if fmt == "mp3" || fmt == "m4a" {
+                        return Err("Postingan ini hanya berisi foto, pilih format Asli.".into());
+                    }
+                    download_images(&post.images, work, &base, p)?;
+                }
+            }
+            _ => {
+                let mut args = self.common(url, cookies_browser);
+                args.extend(format_args(fmt, quality));
+                args.extend(output_args(work, "%(title).80B%(playlist_index& - {}|)s.%(ext)s"));
+                args.extend(["--playlist-end".into(), "100".into(), "--".into(), url.into()]);
+                self.run(&self.ytdlp, &args, p, parse_progress)?;
+            }
+        }
+        if p.cancelled() {
+            return Err("Dibatalkan".into());
+        }
+        let mut files: Vec<PathBuf> = std::fs::read_dir(work)
+            .map_err(|e| e.to_string())?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|f| f.is_file())
+            .filter(|f| {
+                let n = f.to_string_lossy();
+                !(n.ends_with(".part") || n.ends_with(".ytdl") || n.ends_with(".json") || n.ends_with(".temp"))
+            })
+            .collect();
+        // gallery-dl puts files in sub-folders
+        if files.is_empty() {
+            files = walk(work);
+        }
+        files.sort();
+        if files.is_empty() {
+            return Err("Tidak ada berkas yang berhasil diunduh.".into());
+        }
+        Ok((files, title))
+    }
+
+    /// Runs a tool, feeding each output line to `parse` for progress; keeps the child for cancelling.
+    fn run(
+        &self, exe: &Path, args: &[String], p: &dyn Progress,
+        parse: fn(&str) -> Option<(Option<f64>, String, Option<f64>, Option<f64>, u64, u64)>,
+    ) -> Result<(), String> {
+        let child = hidden(exe)
+            .args(args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("{} tidak bisa dijalankan: {e}", exe.display()))?;
+        let child = Arc::new(Mutex::new(child));
+        p.set_child(Some(child.clone()));
+        let (stdout, stderr) = {
+            let mut c = child.lock().unwrap();
+            (c.stdout.take(), c.stderr.take())
+        };
+        let err_thread = std::thread::spawn(move || {
+            let mut s = String::new();
+            if let Some(mut e) = stderr {
+                let _ = e.read_to_string(&mut s);
+            }
+            s
+        });
+        let mut part = 0;
+        if let Some(out) = stdout {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                if line.starts_with("[download] Destination") {
+                    part += 1;
+                }
+                if let Some((pct, mut stage, speed, eta, done, total)) = parse(&line) {
+                    if stage == "Mengunduh..." && part > 1 {
+                        stage = format!("Mengunduh bagian {part}...");
+                    }
+                    p.update(pct, &stage, speed, eta, done, total);
+                }
+            }
+        }
+        let status = child.lock().unwrap().wait().map_err(|e| e.to_string())?;
+        p.set_child(None);
+        let err = err_thread.join().unwrap_or_default();
+        if p.cancelled() {
+            return Err("Dibatalkan".into());
+        }
+        if !status.success() {
+            return Err(if err.trim().is_empty() { format!("Proses berhenti (kode {:?})", status.code()) } else { err });
+        }
+        Ok(())
+    }
+}
+
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                out.extend(walk(&p));
+            } else if !p.to_string_lossy().ends_with(".part") {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+fn bare(u: &str) -> &str {
+    u.split(['?', '#']).next().unwrap_or(u).trim_end_matches('/')
+}
+
+fn looks_like_image(u: &str) -> bool {
+    let b = bare(u).to_lowercase();
+    [".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic"].iter().any(|e| b.ends_with(e))
+}
+
+fn output_args(work: &Path, template: &str) -> Vec<String> {
+    vec![
+        "-o".into(),
+        work.join(template).to_string_lossy().into(),
+        "--windows-filenames".into(),
+        "--newline".into(),
+        "--progress-template".into(),
+        "download:AMBPROG %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s".into(),
+    ]
+}
+
+/// Format and quality choices → yt-dlp options (same choices as the Android app).
+pub fn format_args(fmt: &str, quality: &str) -> Vec<String> {
+    let res = if quality == "best" || quality.parse::<u64>().is_err() { "res".to_string() } else { format!("res:{quality}") };
+    let v: Vec<&str> = match fmt {
+        "mp3" => vec!["-f", "ba/b", "-x", "--audio-format", "mp3"],
+        "m4a" => vec!["-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "m4a", "--audio-quality", "0"],
+        "asli" => vec!["-f", "bv*+ba/b", "-S", "res,br"],
+        _ => vec!["-f", "bv*+ba/b", "--merge-output-format", "mp4", "--remux-video", "mp4"],
+    };
+    let mut out: Vec<String> = v.into_iter().map(String::from).collect();
+    match fmt {
+        "mp3" => out.extend(["--audio-quality".into(), format!("{}K", quality.parse::<u64>().unwrap_or(192))]),
+        "m4a" | "asli" => {}
+        _ => out.extend(["-S".into(), format!("{res},vcodec:h264,acodec:aac,ext:mp4:m4a")]),
+    }
+    out
+}
+
+fn num(s: Option<&str>) -> Option<f64> {
+    s.and_then(|v| v.parse::<f64>().ok())
+}
+
+/// One output line of yt-dlp → progress (percent, stage, speed, eta, done, total).
+pub fn parse_progress(line: &str) -> Option<(Option<f64>, String, Option<f64>, Option<f64>, u64, u64)> {
+    if let Some(rest) = line.strip_prefix("AMBPROG ") {
+        let f: Vec<&str> = rest.split_whitespace().collect();
+        let done = num(f.first().copied()).unwrap_or(0.0);
+        let total = num(f.get(1).copied()).or_else(|| num(f.get(2).copied())).unwrap_or(0.0);
+        let pct = if total > 0.0 { Some((done / total * 100.0).min(100.0)) } else { None };
+        return Some((pct, "Mengunduh...".into(), num(f.get(3).copied()), num(f.get(4).copied()), done as u64, total as u64));
+    }
+    let stage = if line.starts_with("[Merger]") {
+        "Menggabungkan video + audio..."
+    } else if line.starts_with("[ExtractAudio]") {
+        "Mengonversi audio..."
+    } else if line.starts_with("[VideoRemuxer]") {
+        "Merapikan berkas..."
+    } else if line.starts_with("[FixupM3u8]") || line.starts_with("[Fixup") {
+        "Merapikan berkas..."
+    } else {
+        return None;
+    };
+    Some((None, stage.into(), None, None, 0, 0))
+}
+
+fn download_images(urls: &[String], work: &Path, base: &str, p: &dyn Progress) -> Result<(), String> {
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).try_proxy_from_env(true).build();
+    for (i, src) in urls.iter().enumerate() {
+        if p.cancelled() {
+            return Err("Dibatalkan".into());
+        }
+        p.update(Some(i as f64 * 100.0 / urls.len() as f64), &format!("Mengunduh foto {} dari {}...", i + 1, urls.len()), None, None, 0, 0);
+        let lower = bare(src).to_lowercase();
+        let ext = ["jpg", "jpeg", "png", "webp", "heic"].iter().find(|e| lower.ends_with(*e)).copied().unwrap_or("jpg");
+        let name = if urls.len() == 1 { format!("{base}.{ext}") } else { format!("{base} {:02}.{ext}", i + 1) };
+        let resp = agent
+            .get(src)
+            .set("User-Agent", threads::UA)
+            .set("Referer", threads::REFERER)
+            .call()
+            .map_err(|e| format!("Gagal mengunduh foto: {e}"))?;
+        let mut bytes = Vec::new();
+        resp.into_reader().take(200 * 1024 * 1024).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        std::fs::write(work.join(name), bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn threads_summary(url: &str, p: &threads::Post) -> Value {
+    json!({
+        "platform": "threads", "platform_name": "Threads", "title": p.title(), "uploader": format!("@{}", p.user),
+        "duration": null, "thumbnail": p.images.first(), "heights": [],
+        "has_video": !p.videos.is_empty(), "has_audio": !p.videos.is_empty(),
+        "count": p.videos.len() + p.images.len(),
+        "kind": if p.videos.is_empty() { "image" } else { "video" },
+        "engine": "threads", "url": url,
+    })
+}
+
+/// yt-dlp's JSON → what the screen shows (same rules as the Python and Android versions).
+pub fn summarize(info: &Value, url: &str) -> Value {
+    let (platform, pname) = detect_platform(url);
+    let entries: Vec<&Value> = if matches!(info["_type"].as_str(), Some("playlist") | Some("multi_video")) {
+        info["entries"].as_array().map(|a| a.iter().filter(|e| !e.is_null()).collect()).unwrap_or_default()
+    } else {
+        vec![]
+    };
+    let items: Vec<&Value> = if entries.is_empty() { vec![info] } else { entries.clone() };
+    let mut heights: BTreeSet<u64> = BTreeSet::new();
+    let (mut has_video, mut has_audio) = (false, false);
+    for it in &items {
+        if it["_type"] == "url" {
+            has_video = true;
+            has_audio = true;
+        }
+        let single = vec![(*it).clone()];
+        let formats = it["formats"].as_array().unwrap_or(&single);
+        for f in formats {
+            let v = f["vcodec"].as_str();
+            let a = f["acodec"].as_str();
+            let h = f["height"].as_u64().unwrap_or(0);
+            if h > 0 && v != Some("none") {
+                heights.insert(h);
+                has_video = true;
+            } else if v.is_some() && v != Some("none") {
+                has_video = true;
+            }
+            if a.is_some() && a != Some("none") {
+                has_audio = true;
+            }
+            let ext = f["ext"].as_str().unwrap_or("");
+            if v.is_none() && a.is_none() {
+                if ["mp4", "webm", "mov", "mkv"].contains(&ext) {
+                    has_video = true;
+                    has_audio = true;
+                } else if ["mp3", "m4a", "ogg", "opus", "wav"].contains(&ext) {
+                    has_audio = true;
+                }
+            }
+        }
+    }
+    if has_video && heights.is_empty() {
+        heights.extend(&VIDEO_LADDER[2..]);
+    }
+    let first = items[0];
+    let s = |k: &str| info[k].as_str().filter(|v| !v.is_empty()).or_else(|| first[k].as_str()).unwrap_or("").to_string();
+    let mut thumb = s("thumbnail");
+    if thumb.is_empty() {
+        if let Some(t) = first["thumbnails"].as_array().and_then(|a| a.last()) {
+            thumb = t["url"].as_str().unwrap_or("").to_string();
+        }
+    }
+    let title = s("title");
+    let uploader = if s("uploader").is_empty() { s("channel") } else { s("uploader") };
+    let duration = info["duration"].as_f64().or_else(|| first["duration"].as_f64());
+    json!({
+        "platform": platform, "platform_name": pname,
+        "title": if title.is_empty() { "Tanpa judul".to_string() } else { title },
+        "uploader": uploader, "duration": duration,
+        "thumbnail": if thumb.is_empty() { Value::Null } else { json!(thumb) },
+        "heights": heights.into_iter().rev().collect::<Vec<_>>(),
+        "has_video": has_video, "has_audio": has_audio || has_video,
+        "count": if entries.is_empty() { 1 } else { entries.len() },
+        "kind": if has_video { "video" } else if has_audio { "audio" } else { "image" },
+        "engine": "yt-dlp",
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn progress_lines() {
+        let p = parse_progress("AMBPROG 500 1000 NA 250.5 2").unwrap();
+        assert_eq!(p.0, Some(50.0));
+        assert_eq!(p.4, 500);
+        let p = parse_progress("AMBPROG 300 NA 600 NA NA").unwrap();
+        assert_eq!(p.0, Some(50.0));
+        assert_eq!(parse_progress("[Merger] Merging formats into x.mp4").unwrap().1, "Menggabungkan video + audio...");
+        assert!(parse_progress("[youtube] abc: Downloading webpage").is_none());
+    }
+    #[test]
+    fn summary() {
+        let info = json!({"title": "T", "duration": 6.0, "formats": [
+            {"vcodec": "avc1", "acodec": "none", "height": 720}, {"vcodec": "none", "acodec": "mp4a", "ext": "m4a"}]});
+        let s = summarize(&info, "https://youtu.be/x");
+        assert_eq!(s["heights"], json!([720]));
+        assert_eq!(s["kind"], "video");
+        assert_eq!(s["platform"], "youtube");
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "ambilin-core"
+description = "Mesin Ambilin versi laptop: cek link, unduh lewat yt-dlp, Threads, riwayat, fitur standar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+ureq = { version = "2", features = ["json"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+url = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

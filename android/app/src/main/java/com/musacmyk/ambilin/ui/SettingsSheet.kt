@@ -37,7 +37,7 @@ import com.musacmyk.ambilin.MainViewModel
 import com.musacmyk.ambilin.UiState
 
 @Composable
-internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -> Unit, onOpenNotif: () -> Unit, onClose: () -> Unit) {
+internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -> Unit, onOpenNotif: () -> Unit, onSupport: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.refreshLogins() }
 
@@ -49,6 +49,10 @@ internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -
                 Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                Button(onClick = onSupport, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text("☕ Dukung Pengembang")
+                }
+                Divider()
                 Section("Akun")
                 Note("Untuk konten yang hanya bisa dilihat setelah login. Anda masuk di halaman resmi platformnya; Ambilin tidak menyimpan kata sandi.")
                 Logins.Site.entries.forEach { site ->

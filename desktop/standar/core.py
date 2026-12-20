@@ -163,6 +163,34 @@ def donation(data=None):
     }
 
 
+# ------------------------------------------------------------------ ajakan dukungan
+def record_success():
+    """Panggil setiap kali fitur inti berhasil dipakai (di sini: satu unduhan selesai)."""
+    data = _load()
+    update_state(jumlah_sukses=int(data.get("jumlah_sukses", 0)) + 1)
+
+
+def should_nudge(data=None):
+    """Muncul sekali setelah NUDGE_AFTER kali berhasil. "Nanti saja" = tanya lagi 30 hari kemudian.
+    Tidak ada fitur yang dikunci di balik dukungan."""
+    data = data or _load()
+    if int(data.get("jumlah_sukses", 0)) < config.NUDGE_AFTER:
+        return False
+    choice = data.get("ajakan", "")
+    if choice in ("dukung", "jangan"):
+        return False
+    if choice == "nanti":
+        return time.time() >= data.get("ajakan_lagi", 0)
+    return True
+
+
+def nudge(choice):
+    if choice == "nanti":
+        update_state(ajakan="nanti", ajakan_lagi=time.time() + config.NUDGE_LATER_DAYS * 86400)
+    elif choice in ("dukung", "jangan"):
+        update_state(ajakan=choice)
+
+
 def state():
     data = _load()
     version = installed_version()
@@ -182,6 +210,9 @@ def state():
         "version": version, "announcements": items, "update": update, "unread": unread,
         "important": important, "checking": _checking, "last_checked": data.get("cek_terakhir", 0),
         "donation": donation(data),
+        "nudge": should_nudge(data),
+        "nudge_after": config.NUDGE_AFTER,
+        "qr": (BASE / "static" / "qr_dukung.png").exists(),
     }
 
 

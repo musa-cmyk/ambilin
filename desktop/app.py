@@ -314,6 +314,7 @@ def finish_job(job_id, workdir, title, platform_name, fmt):
     add_history({"id": job_id, "title": title, "platform": platform_name, "format": fmt,
                  "file": str(final), "filename": final.name, "size": size,
                  "time": time.strftime("%Y-%m-%d %H:%M")})
+    standar.core.record_success()
 
 
 def run_ytdlp(job_id, url, fmt, quality, title, platform_name):

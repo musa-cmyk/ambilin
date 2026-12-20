@@ -73,10 +73,48 @@
     m.addEventListener("close", () => call("/important/" + encodeURIComponent(a.id), true).catch(() => {}));
   }
 
+  // ---------------------------------------------------------------- dukung pengembang
+  function openSupport() {
+    const d = (S && S.donation) || {saweria: "https://saweria.co/pixeldev", message: "", note: ""};
+    const extra = [
+      d.trakteer ? `<a class="btn ghost" href="${esc(d.trakteer)}" target="_blank" rel="noopener">Trakteer</a>` : "",
+      d.github ? `<a class="btn ghost" href="${esc(d.github)}" target="_blank" rel="noopener">GitHub Sponsors</a>` : "",
+    ].join("");
+    const m = modal(`<h3>☕ Dukung Pengembang</h3><p>${esc(d.message)}</p><p class="std-muted">${esc(d.note)}</p>
+      <div class="std-row"><a class="btn" href="${esc(d.saweria)}" target="_blank" rel="noopener">Dukung lewat Saweria</a>${extra}</div>
+      ${S && S.qr ? `<img class="std-qr" src="/static/qr_dukung.png" alt="Kode QR halaman dukungan">
+        <p class="std-muted" style="text-align:center">Pindai dengan HP. <a class="link" href="/static/qr_dukung.png" download="Ambilin - dukung pengembang.png">Simpan gambar QR</a></p>` : ""}
+      <div class="std-row" style="justify-content:flex-end"><button class="btn ghost" id="stdSupClose">Tutup</button></div>`);
+    m.querySelector("#stdSupClose").onclick = () => close(m);
+  }
+
+  function showNudge() {
+    let chosen = false;
+    const m = modal(`<h3>Sudah ${S.nudge_after} unduhan berhasil 🎉</h3>
+      <p>Senang ${esc(S.config.app_name)} bisa membantu. Aplikasi ini gratis dan tanpa iklan; kalau berkenan, dukung pengembangannya
+      supaya terus diperbaiki dan diperbarui. Semua fitur tetap gratis, apa pun pilihan Anda.</p>
+      <div class="std-row" style="justify-content:flex-end">
+        <button class="link" data-c="jangan">Jangan tampilkan lagi</button>
+        <button class="btn ghost" data-c="nanti">Nanti saja</button>
+        <button class="btn" data-c="dukung">Dukung</button></div>`);
+    m.querySelectorAll("[data-c]").forEach(b => b.onclick = () => {
+      chosen = true; call("/nudge/" + b.dataset.c, true).catch(() => {}); S.nudge = false; close(m);
+      if (b.dataset.c === "dukung") openSupport();
+    });
+    m.addEventListener("close", () => { if (!chosen) { call("/nudge/nanti", true).catch(() => {}); S.nudge = false; } });
+  }
+
+  /** Dipanggil halaman utama setelah unduhan selesai: tampilkan ajakan bila sudah waktunya. */
+  async function afterSuccess() {
+    try { S = await call("/state"); } catch { return; }
+    renderBell();
+    if (S.nudge && !document.querySelector(".std-modal")) showNudge();
+  }
+
   // ---------------------------------------------------------------- mulai
   window.Standar = {
     get state() { return S; }, modal, close, esc, call,
-    openPanel,
+    openPanel, openSupport, afterSuccess,
   };
 
   async function start() {
@@ -95,6 +133,7 @@
     try { S = await call("/state"); } catch { return; }
     renderBell();
     if (S.important) showImportant(S.important);
+    else if (S.nudge) showNudge();
     document.dispatchEvent(new CustomEvent("standar:ready"));
   }
   document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", start) : start();

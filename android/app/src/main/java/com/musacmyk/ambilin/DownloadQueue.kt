@@ -1,6 +1,7 @@
 package com.musacmyk.ambilin
 
 import android.content.Context
+import com.musacmyk.ambilin.standar.Standar
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -223,6 +224,7 @@ object DownloadQueue {
             _history.value = store.add(
                 HistoryItem(title, t.platform.label, t.label, saved.name, saved.uri.toString(), saved.mime, saved.size, now)
             )
+            Standar.recordSuccess()
         } catch (e: Throwable) {
             val wasCancelled = id in cancelled || e is YoutubeDL.CanceledException || e is CancellationException
             update(id) {

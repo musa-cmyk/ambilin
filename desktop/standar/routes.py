@@ -33,6 +33,12 @@ def read_all():
     return jsonify({"ok": True})
 
 
+@bp.post("/nudge/<choice>")
+def nudge(choice):
+    core.nudge(choice)
+    return jsonify({"ok": True})
+
+
 @bp.post("/important/<ann_id>")
 def important(ann_id):
     core.important_seen(ann_id)

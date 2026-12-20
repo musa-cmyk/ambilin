@@ -84,6 +84,8 @@ import com.musacmyk.ambilin.standar.Standar
 import com.musacmyk.ambilin.standar.ui.ImportantDialog
 import com.musacmyk.ambilin.standar.ui.NotifBell
 import com.musacmyk.ambilin.standar.ui.NotifPanel
+import com.musacmyk.ambilin.standar.ui.NudgeDialog
+import com.musacmyk.ambilin.standar.ui.SupportDialog
 
 @Composable
 fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
@@ -93,6 +95,7 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
     val snack = remember { SnackbarHostState() }
     var showSettings by remember { mutableStateOf(false) }
     var showNotif by remember { mutableStateOf(false) }
+    var showSupport by remember { mutableStateOf(false) }
     val std by Standar.state.collectAsState()
     val context = LocalContext.current
 
@@ -141,22 +144,34 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
                     }
                 }
                 full {
-                    Text(
-                        "Mesin yt-dlp ${s.engineVersion.ifBlank { "…" }}. Unduh hanya konten milik sendiri atau yang Anda punya izin untuk menyimpannya.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 17.sp,
-                    )
+                    Column {
+                        Text(
+                            "Mesin yt-dlp ${s.engineVersion.ifBlank { "…" }}. Unduh hanya konten milik sendiri atau yang Anda punya izin untuk menyimpannya.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 17.sp,
+                        )
+                        TextButton(onClick = { showSupport = true }, contentPadding = PaddingValues(0.dp)) {
+                            Text("☕ Dukung Pengembang", fontSize = 13.sp)
+                        }
+                    }
                 }
             }
         }
     }
 
     if (showSettings) {
-        SettingsDialog(s, vm, onImportCookies, onOpenNotif = { showSettings = false; showNotif = true }, onClose = { showSettings = false })
+        SettingsDialog(
+            s, vm, onImportCookies,
+            onOpenNotif = { showSettings = false; showNotif = true },
+            onSupport = { showSettings = false; showSupport = true },
+            onClose = { showSettings = false },
+        )
     }
     if (showNotif) {
         NotifPanel(std, onClose = { showNotif = false })
     }
     std.important?.let { if (!showNotif) ImportantDialog(it) }
+    if (showSupport) SupportDialog(std.donation, onClose = { showSupport = false })
+    if (std.showNudge && std.important == null && !showSupport) NudgeDialog(onSupport = { showSupport = true })
 }
 
 @Composable

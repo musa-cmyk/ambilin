@@ -84,6 +84,7 @@ object Standar {
             )
         }
         applyCache()
+        _state.update { it.copy(showNudge = shouldNudge()) }
         refresh(force = false)
     }
 
@@ -198,6 +199,42 @@ object Standar {
             pageUrl = page,
             date = o.str("published_at")?.take(10).orEmpty(),
         )
+    }
+
+    // ------------------------------------------------------------ support prompt
+    /** Call after each successful use of the app's core feature (here: a finished download). */
+    fun recordSuccess() {
+        if (!::app.isInitialized) return
+        val n = prefs.getInt("jumlah_sukses", 0) + 1
+        prefs.edit().putInt("jumlah_sukses", n).apply()
+        if (shouldNudge()) _state.update { it.copy(showNudge = true) }
+    }
+
+    /**
+     * Shown once after [StandarConfig.NUDGE_AFTER] successes. "Nanti saja" asks again after 30 days;
+     * "Dukung" and "Jangan tampilkan lagi" end it for good. Nothing is ever locked behind support.
+     */
+    private fun shouldNudge(): Boolean {
+        if (prefs.getInt("jumlah_sukses", 0) < StandarConfig.NUDGE_AFTER) return false
+        return when (prefs.getString("ajakan", "")) {
+            "dukung", "jangan" -> false
+            "nanti" -> System.currentTimeMillis() >= prefs.getLong("ajakan_lagi", 0L)
+            else -> true
+        }
+    }
+
+    enum class NudgeChoice { DUKUNG, NANTI, JANGAN }
+
+    fun nudge(choice: NudgeChoice) {
+        val e = prefs.edit()
+        when (choice) {
+            NudgeChoice.DUKUNG -> e.putString("ajakan", "dukung")
+            NudgeChoice.JANGAN -> e.putString("ajakan", "jangan")
+            NudgeChoice.NANTI -> e.putString("ajakan", "nanti")
+                .putLong("ajakan_lagi", System.currentTimeMillis() + StandarConfig.NUDGE_LATER_DAYS * 86_400_000L)
+        }
+        e.apply()
+        _state.update { it.copy(showNudge = false) }
     }
 
     // ------------------------------------------------------------ read state

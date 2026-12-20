@@ -37,7 +37,7 @@ import com.musacmyk.ambilin.MainViewModel
 import com.musacmyk.ambilin.UiState
 
 @Composable
-internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -> Unit, onOpenNotif: () -> Unit, onSupport: () -> Unit, onAbout: () -> Unit, onClose: () -> Unit) {
+internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -> Unit, onOpenNotif: () -> Unit, onSupport: () -> Unit, onAbout: () -> Unit, onReport: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.refreshLogins() }
 
@@ -113,8 +113,13 @@ internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -
                         Text("Info & pembaruan", fontSize = 13.sp)
                     }
                 }
-                TextButton(onClick = onAbout, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("Tentang Ambilin · lisensi")
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TextButton(onClick = onReport, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        Text("Laporkan masalah")
+                    }
+                    TextButton(onClick = onAbout, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        Text("Tentang Ambilin · lisensi")
+                    }
                 }
 
                 Divider()

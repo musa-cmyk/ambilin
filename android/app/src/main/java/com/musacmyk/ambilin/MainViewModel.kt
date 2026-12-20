@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.musacmyk.ambilin.standar.Diagnostik
 import com.musacmyk.ambilin.standar.Standar
 
 enum class Phase { STARTING, IDLE, CHECKING, READY }
@@ -76,6 +77,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         DownloadQueue.init(app)
         refreshLogins()
         Standar.init(app)
+        Diagnostik.init(app) {
+            mapOf(
+                "yt-dlp" to _state.value.engineVersion.ifBlank { "?" },
+                "Login" to _state.value.logins.filterValues { it }.keys.joinToString { it.label }.ifBlank { "-" },
+                "Antrean" to DownloadQueue.tasks.value.groupingBy { it.status.name }.eachCount().toString(),
+            )
+        }
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { Engine.init(ctx) }
@@ -88,6 +96,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (updated) _state.update { it.copy(engineVersion = Engine.version(ctx)) }
                 }
             } catch (e: Throwable) {
+                Diagnostik.log("MESIN", "Mesin unduh gagal disiapkan", e)
                 _state.update { it.copy(phase = Phase.IDLE, error = "Mesin unduh gagal disiapkan: ${e.message}") }
             }
         }
@@ -126,6 +135,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Called when the app comes to the front: offer a fresh social link from the clipboard. */
     fun onClipboard(text: String?) {
+        if (text?.startsWith("Aplikasi :") == true) return // our own bug report
         val link = Engine.links(text.orEmpty()).firstOrNull() ?: return
         if (Platform.of(link) == Platform.OTHER) return
         val s = _state.value
@@ -168,6 +178,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             } catch (e: Throwable) {
+                Diagnostik.log("CEK", "${Platform.of(url).label} · $url → ${e.message}", e.takeUnless { it is EngineException })
                 _state.update { it.copy(phase = Phase.IDLE, error = e.message ?: "Gagal memeriksa link") }
             }
         }

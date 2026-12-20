@@ -136,10 +136,31 @@
     if (sub && S && !document.querySelector(".std-byline")) sub.insertAdjacentHTML("afterend", `<div class="std-byline">${esc(S.config.byline)}</div>`);
   }
 
+  // ---------------------------------------------------------------- laporan masalah
+  async function openReport() {
+    let r; try { r = await call("/report"); } catch { return; }
+    const m = modal(`<h3>Laporkan masalah</h3>
+      <p class="std-muted">Laporan ini hanya tersimpan di komputer Anda dan tidak dikirim otomatis. Periksa isinya dulu:
+      link sudah dibersihkan dari kode pelacak, tetapi alamat postingan tetap terlihat.</p>
+      <pre id="stdRep" style="background:var(--soft);padding:10px;border-radius:10px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap"></pre>
+      <div class="std-row"><a class="btn" id="stdIssue" target="_blank" rel="noopener">Kirim ke GitHub</a>
+      <button class="btn ghost" id="stdCopy">Salin</button><span style="flex:1"></span>
+      <button class="link" id="stdClear">Hapus catatan</button><button class="btn ghost" id="stdRepClose">Tutup</button></div>
+      <p class="std-muted">"Kirim ke GitHub" membuka halaman Issue baru (perlu akun GitHub). Tanpa akun, Salin lalu kirim ke pengembang.</p>`);
+    const fill = x => { m.querySelector("#stdRep").textContent = x.text; m.querySelector("#stdIssue").href = x.issue_url; };
+    fill(r);
+    m.querySelector("#stdCopy").onclick = async e => {
+      try { await navigator.clipboard.writeText(m.querySelector("#stdRep").textContent); e.target.textContent = "Tersalin ✓"; }
+      catch { const sel = getSelection(); sel.selectAllChildren(m.querySelector("#stdRep")); e.target.textContent = "Tekan Ctrl+C"; }
+    };
+    m.querySelector("#stdClear").onclick = async () => fill(await call("/report/clear", true));
+    m.querySelector("#stdRepClose").onclick = () => close(m);
+  }
+
   // ---------------------------------------------------------------- mulai
   window.Standar = {
     get state() { return S; }, modal, close, esc, call,
-    openPanel, openSupport, afterSuccess, openAbout,
+    openPanel, openSupport, afterSuccess, openAbout, openReport,
   };
 
   async function start() {

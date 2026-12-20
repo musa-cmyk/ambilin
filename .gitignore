@@ -20,3 +20,4 @@ __pycache__/
 # Fitur standar (laptop)
 desktop/standar.json
 desktop/VERSION
+desktop/diagnostik.log

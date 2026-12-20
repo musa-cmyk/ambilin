@@ -1,6 +1,7 @@
 package com.musacmyk.ambilin
 
 import android.content.Context
+import com.musacmyk.ambilin.standar.Diagnostik
 import com.musacmyk.ambilin.standar.Standar
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CoroutineScope
@@ -227,6 +228,10 @@ object DownloadQueue {
             Standar.recordSuccess()
         } catch (e: Throwable) {
             val wasCancelled = id in cancelled || e is YoutubeDL.CanceledException || e is CancellationException
+            if (!wasCancelled) {
+                Diagnostik.log("UNDUH", "${t.platform.label} · ${t.label} · ${t.url} → ${e.message}",
+                    e.takeUnless { it is EngineException })
+            }
             update(id) {
                 if (wasCancelled) it.copy(status = TaskStatus.CANCELLED, stage = "Dibatalkan", progress = null)
                 else it.copy(status = TaskStatus.FAILED, stage = "Gagal", progress = null,

@@ -394,6 +394,7 @@ def worker(job_id, url, fmt, quality, engine, title, platform_name):
         set_job(job_id, status="cancelled", stage="Dibatalkan")
         shutil.rmtree(TMP_DIR / job_id, ignore_errors=True)
     except Exception as e:  # noqa: BLE001
+        standar.diag.log("UNDUH", f"{detect_platform(url)[1]} · {fmt} {quality} · {url} → {e}")
         set_job(job_id, status="error", stage="Gagal", error=clean_error(e))
         shutil.rmtree(TMP_DIR / job_id, ignore_errors=True)
 
@@ -451,9 +452,16 @@ def info():
             return jsonify(result)
     except Exception as e:  # noqa: BLE001
         ytdlp_err = e
+        standar.diag.log("CEK", f"{detect_platform(url)[1]} · {url} → {e}")
 
     # Cadangan untuk postingan foto / carousel / pin gambar
     urls = gallery_urls(url)
+    # gallery-dl memantulkan link apa pun sebagai "link langsung"; itu bukan foto kecuali memang berakhiran gambar.
+    def _bare(u):
+        return u.split("?")[0].split("#")[0].rstrip("/")
+    if urls and len(urls) == 1 and _bare(urls[0]) == _bare(url) \
+            and not re.search(r"\.(jpe?g|png|webp|gif|heic)$", _bare(url), re.I):
+        urls = []
     if urls:
         platform, pname = detect_platform(url)
         return jsonify({
@@ -560,6 +568,8 @@ def history_clear():
 if __name__ == "__main__":
     shutil.rmtree(TMP_DIR, ignore_errors=True)
     standar.init()
+    standar.diag.set_extra(lambda: {"yt-dlp": yt_dlp.version.__version__, "FFmpeg": "ada" if FFMPEG else "TIDAK ADA",
+                                    "Cookies": load_settings().get("cookies_browser") or ("cookies.txt" if COOKIES_FILE.exists() else "-")})
     ip = lan_ip()
     print("=" * 56)
     print(f"  {APP_NAME} siap dipakai · {standar.config.ATTRIBUTION}")

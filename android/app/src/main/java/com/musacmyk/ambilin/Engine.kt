@@ -1,6 +1,7 @@
 package com.musacmyk.ambilin
 
 import android.content.Context
+import com.musacmyk.ambilin.standar.Diagnostik
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -151,6 +152,7 @@ object Engine {
         val out = try {
             YoutubeDL.getInstance().execute(req, null, null).out
         } catch (e: Exception) {
+            Diagnostik.log("yt-dlp", "Cek $url → " + rawTail(e.message))
             // Photo posts make yt-dlp fail ("no video formats"); try reading the photos instead.
             Photos.fetch(url)?.let { return it.toInfo(url) }
             throw EngineException(friendly(e.message))
@@ -377,6 +379,7 @@ object Engine {
         } catch (e: YoutubeDL.CanceledException) {
             throw e
         } catch (e: Exception) {
+            Diagnostik.log("yt-dlp", "Unduh ${sources.first()} (${fmt.name} $quality) → " + rawTail(e.message))
             throw EngineException(friendly(e.message))
         }
         return finishedFiles(workDir)
@@ -428,6 +431,11 @@ object Engine {
 
     fun safeName(title: String) =
         title.replace(Regex("[\\\\/:*?\"<>|%\\n\\r\\t]+"), " ").replace(Regex("\\s+"), " ").trim().take(80).ifBlank { "unduhan" }
+
+    /** The last few meaningful lines of yt-dlp's own error output, for the diagnostic log. */
+    private fun rawTail(raw: String?): String =
+        raw.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("[debug]") }
+            .takeLast(4).joinToString(" | ").take(800)
 
     fun friendly(raw: String?): String {
         val msg = (raw ?: "").lines().lastOrNull { it.contains("ERROR") } ?: raw.orEmpty()

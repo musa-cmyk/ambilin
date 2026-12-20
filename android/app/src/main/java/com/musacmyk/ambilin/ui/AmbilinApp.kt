@@ -81,7 +81,10 @@ import com.musacmyk.ambilin.Platform
 import com.musacmyk.ambilin.TaskStatus
 import com.musacmyk.ambilin.UiState
 import com.musacmyk.ambilin.standar.Standar
+import com.musacmyk.ambilin.standar.Diagnostik
 import com.musacmyk.ambilin.standar.ui.AboutDialog
+import com.musacmyk.ambilin.standar.ui.CrashOfferDialog
+import com.musacmyk.ambilin.standar.ui.ReportDialog
 import com.musacmyk.ambilin.standar.ui.ByLine
 import com.musacmyk.ambilin.standar.ui.ImportantDialog
 import com.musacmyk.ambilin.standar.ui.Splash
@@ -102,6 +105,8 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
     var showNotif by remember { mutableStateOf(false) }
     var showSupport by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    var showReport by remember { mutableStateOf(false) }
+    val crashed by Diagnostik.crashed.collectAsState()
     var splash by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(900); splash = false }
     if (splash) {
@@ -150,7 +155,7 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
                         Panel(padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                             tasks.asReversed().forEachIndexed { i, t ->
                                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                TaskRow(t, vm, context)
+                                TaskRow(t, vm, context, onReport = { showReport = true })
                             }
                         }
                     }
@@ -182,6 +187,7 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
             onOpenNotif = { showSettings = false; showNotif = true },
             onSupport = { showSettings = false; showSupport = true },
             onAbout = { showSettings = false; showAbout = true },
+            onReport = { showSettings = false; showReport = true },
             onClose = { showSettings = false },
         )
     }
@@ -190,6 +196,8 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
     }
     std.important?.let { if (!showNotif) ImportantDialog(it) }
     if (showSupport) SupportDialog(std.donation, onClose = { showSupport = false })
+    if (showReport) ReportDialog(onClose = { showReport = false })
+    if (crashed && !showReport) CrashOfferDialog(onReport = { showReport = true })
     if (showAbout) AboutDialog(std.installedVersion, onSupport = { showAbout = false; showSupport = true }, onClose = { showAbout = false })
     if (std.showNudge && std.important == null && !showSupport) NudgeDialog(onSupport = { showSupport = true })
 }
@@ -406,7 +414,7 @@ private fun SectionHeader(title: String, action: String?, onAction: () -> Unit) 
 }
 
 @Composable
-private fun TaskRow(t: DownloadTask, vm: MainViewModel, context: Context) {
+private fun TaskRow(t: DownloadTask, vm: MainViewModel, context: Context, onReport: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -446,6 +454,7 @@ private fun TaskRow(t: DownloadTask, vm: MainViewModel, context: Context) {
                     TextButton(onClick = { openUri(context, r.uri, r.mime) }) { Text("Buka") }
                 }
                 TaskStatus.FAILED, TaskStatus.CANCELLED -> {
+                    if (t.status == TaskStatus.FAILED) TextButton(onClick = onReport) { Text("Laporkan") }
                     TextButton(onClick = { vm.removeTask(t.id) }) { Text("Hapus") }
                     TextButton(onClick = { vm.retryTask(t.id) }) { Text("Ulangi") }
                 }

@@ -1,6 +1,6 @@
 from flask import Blueprint, jsonify, request
 
-from . import config, core
+from . import config, core, diag
 
 bp = Blueprint("standar", __name__, url_prefix="/standar")
 
@@ -31,6 +31,17 @@ def refresh():
 def read_all():
     core.mark_all_read()
     return jsonify({"ok": True})
+
+
+@bp.get("/report")
+def report():
+    return jsonify({"text": diag.report(), "issue_url": diag.issue_url()})
+
+
+@bp.post("/report/clear")
+def report_clear():
+    diag.clear()
+    return jsonify({"text": diag.report(), "issue_url": diag.issue_url()})
 
 
 @bp.post("/nudge/<choice>")

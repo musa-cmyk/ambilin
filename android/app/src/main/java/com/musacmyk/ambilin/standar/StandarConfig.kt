@@ -20,6 +20,7 @@ object StandarConfig {
     const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
     const val NOTICE_URL = "$REPO_URL/blob/main/NOTICE"
     const val RELEASES_URL = "$REPO_URL/releases/latest"
+    const val ISSUES_URL = "$REPO_URL/issues"
     const val INFO_URL = "https://raw.githubusercontent.com/$OWNER/$REPO/main/meta/info.json"
     const val RELEASES_API = "https://api.github.com/repos/$OWNER/$REPO/releases/latest"
 

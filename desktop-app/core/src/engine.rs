@@ -540,12 +540,119 @@ pub fn summarize(info: &Value, url: &str) -> Value {
         "count": if entries.is_empty() { 1 } else { entries.len() },
         "kind": if has_video { "video" } else if has_audio { "audio" } else { "image" },
         "engine": "yt-dlp",
+        "sizes": if entries.is_empty() { estimate_sizes(info, duration) } else { json!({}) },
     })
+}
+
+fn size_of(f: &Value, duration: Option<f64>) -> u64 {
+    if let Some(b) = f["filesize"].as_u64().filter(|b| *b > 0) {
+        return b;
+    }
+    if let Some(b) = f["filesize_approx"].as_u64().filter(|b| *b > 0) {
+        return b;
+    }
+    match (f["tbr"].as_f64(), duration) {
+        (Some(tbr), Some(d)) if tbr > 0.0 && d > 0.0 => (tbr * 125.0 * d) as u64,
+        _ => 0,
+    }
+}
+
+/// Rough size in bytes per choice ("best", "1080", ..., "m4a", "asli", "mp3_320"...),
+/// mirroring the format picks of [`format_args`]. Missing key = unknown.
+pub fn estimate_sizes(info: &Value, duration: Option<f64>) -> Value {
+    let empty = vec![];
+    let list = info["formats"].as_array().unwrap_or(&empty);
+    let codec = |f: &Value, k: &str| f[k].as_str().unwrap_or("none").to_string();
+    let audio: Vec<&Value> = list.iter().filter(|f| codec(f, "vcodec") == "none" && codec(f, "acodec") != "none").collect();
+    let m4a: Vec<&Value> = audio.iter().copied().filter(|f| f["ext"] == "m4a").collect();
+    let pool = if m4a.is_empty() { &audio } else { &m4a };
+    let best_audio = pool.iter().map(|f| size_of(f, duration)).max().unwrap_or(0);
+    let best_any_audio = audio.iter().map(|f| size_of(f, duration)).max().unwrap_or(0);
+
+    let mut by_h: std::collections::BTreeMap<u64, Vec<&Value>> = Default::default();
+    for f in list.iter().filter(|f| codec(f, "vcodec") != "none" && f["height"].as_u64().unwrap_or(0) > 0) {
+        by_h.entry(f["height"].as_u64().unwrap()).or_default().push(f);
+    }
+    let mut out = serde_json::Map::new();
+    let mut top_any = 0u64; // "asli": best quality regardless of codec
+    for (h, group) in &by_h {
+        let h264: Vec<&&Value> = group.iter().filter(|f| codec(f, "vcodec").starts_with("avc")).collect();
+        let pick = h264.iter().max_by_key(|f| size_of(f, duration)).map(|f| **f)
+            .or_else(|| group.iter().max_by_key(|f| size_of(f, duration)).copied());
+        if let Some(pick) = pick {
+            let mut size = size_of(pick, duration);
+            if size > 0 {
+                if codec(pick, "acodec") == "none" {
+                    size += best_audio;
+                }
+                out.insert(h.to_string(), json!(size));
+            }
+        }
+        if let Some(big) = group.iter().max_by_key(|f| size_of(f, duration)) {
+            let mut size = size_of(big, duration);
+            if size > 0 && codec(big, "acodec") == "none" {
+                size += best_any_audio;
+            }
+            if size > 0 {
+                top_any = size;
+            }
+        }
+    }
+    if let Some(top) = by_h.keys().max() {
+        if let Some(v) = out.get(&top.to_string()).cloned() {
+            out.insert("best".into(), v);
+        }
+    }
+    // Quality "720" takes the best format at or below 720p.
+    let desc: Vec<u64> = by_h.keys().rev().copied().collect();
+    for h in VIDEO_LADDER {
+        if !out.contains_key(&h.to_string()) {
+            if let Some(below) = desc.iter().find(|x| **x <= h) {
+                if let Some(v) = out.get(&below.to_string()).cloned() {
+                    out.insert(h.to_string(), v);
+                }
+            }
+        }
+    }
+    if top_any > 0 {
+        out.insert("asli".into(), json!(top_any));
+    } else if let Some(b) = Some(size_of(info, duration)).filter(|b| *b > 0) {
+        out.insert("asli".into(), json!(b));
+    }
+    if best_audio > 0 {
+        out.insert("m4a".into(), json!(best_audio));
+    }
+    if let Some(d) = duration.filter(|d| *d > 0.0) {
+        for k in [320u64, 192, 128] {
+            out.insert(format!("mp3_{k}"), json!((d * k as f64 * 125.0) as u64));
+        }
+    }
+    Value::Object(out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sizes() {
+        let info = json!({"duration": 100.0, "formats": [
+            {"format_id":"140","ext":"m4a","vcodec":"none","acodec":"mp4a","filesize":1_000_000},
+            {"format_id":"251","ext":"webm","vcodec":"none","acodec":"opus","filesize":1_200_000},
+            {"format_id":"136","ext":"mp4","vcodec":"avc1.4d401f","acodec":"none","height":720,"filesize":10_000_000},
+            {"format_id":"247","ext":"webm","vcodec":"vp9","acodec":"none","height":720,"filesize":8_000_000},
+            {"format_id":"137","ext":"mp4","vcodec":"avc1.640028","acodec":"none","height":1080,"tbr":2000.0},
+            {"format_id":"18","ext":"mp4","vcodec":"avc1","acodec":"mp4a","height":360,"filesize_approx":3_000_000}
+        ]});
+        let s = estimate_sizes(&info, Some(100.0));
+        assert_eq!(s["720"], 11_000_000);
+        assert_eq!(s["1080"], 2000 * 125 * 100 + 1_000_000);
+        assert_eq!(s["best"], s["1080"]);
+        assert_eq!(s["480"], 3_000_000);
+        assert_eq!(s["360"], 3_000_000);
+        assert_eq!(s["m4a"], 1_000_000);
+        assert_eq!(s["mp3_128"], 1_600_000);
+        assert!(s["144"].is_null());
+    }
     #[test]
     fn progress_lines() {
         let p = parse_progress("AMBPROG 500 1000 NA 250.5 2").unwrap();

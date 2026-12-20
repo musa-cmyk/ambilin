@@ -32,6 +32,9 @@
   .btn.ghost:hover{border-color:var(--ink)}
   .btn.big{width:100%;padding:16px;font-size:16px;margin-top:18px}
   .hint{color:var(--muted);font-size:13px;margin-top:10px}
+  .sizeline{margin-top:16px;font-size:14px;color:var(--muted)}
+  .sizeline b{color:var(--ink,#1d1d1b);font-size:16px}
+  .opt .sz{display:block;margin-top:3px;font-size:12px;font-weight:600;color:var(--accent,#1f4d3a)}
   .note{margin-top:12px;padding:12px 14px;border-radius:12px;background:#f3efe3;color:#5b4a1e;font-size:14px;line-height:1.5}
   .note .btn{margin-top:8px}
   .err{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:11px 14px;margin-top:14px;font-size:14px;display:none}
@@ -129,6 +132,7 @@
         <div class="seg" id="qualities"></div>
       </div>
 
+      <div class="sizeline" id="sizeLine"></div>
       <button class="btn big" id="btnDownload">Unduh</button>
     </div>
 
@@ -289,6 +293,20 @@ function renderInfo(info){
   $("#media").style.display="block";
 }
 
+function sizeKey(f,q){
+  if(f==="mp4"||f==="webm") return q;
+  if(f==="mp3") return "mp3_"+q;
+  return f; // m4a, asli
+}
+function sizeOf(f,q){ const s=(state.info&&state.info.sizes)||{}; return s[sizeKey(f,q)]||0; }
+function approx(b){ return b ? "±"+fmtSize(b) : ""; }
+function updateSizeLine(){
+  const el=$("#sizeLine"); if(!state.info){ el.innerHTML=""; return; }
+  if(state.info.kind==="image"){ el.innerHTML=""; return; }
+  const b=sizeOf(state.format,state.quality);
+  el.innerHTML = b ? "Perkiraan ukuran berkas: <b>"+approx(b)+"</b>"
+    : (state.info.count>1 ? "Ukuran belum bisa dihitung untuk daftar putar/banyak video." : "Ukuran belum diketahui untuk link ini; terlihat saat mulai mengunduh.");
+}
 function selectFormat(f){
   state.format=f;
   document.querySelectorAll("#formats .opt").forEach(b=>b.classList.toggle("on", b.dataset.f===f));
@@ -301,13 +319,15 @@ function selectFormat(f){
     opts=[{v:"320",l:"320 kbps",n:"Terbaik"},{v:"192",l:"192 kbps",n:"Standar"},{v:"128",l:"128 kbps",n:"Hemat ruang"}];
   }
   $("#qualityBox").style.display = opts.length? "block":"none";
-  $("#qualities").innerHTML = opts.map(o=>`<button class="opt" data-q="${o.v}">${o.l}<small>${o.n}</small></button>`).join("");
+  $("#qualities").innerHTML = opts.map(o=>{ const z=approx(sizeOf(f,o.v));
+    return `<button class="opt" data-q="${o.v}">${o.l}<small>${o.n}</small>${z?`<span class="sz">${z}</span>`:""}</button>`; }).join("");
   document.querySelectorAll("#qualities .opt").forEach(b=>b.onclick=()=>selectQuality(b.dataset.q));
   selectQuality(f==="mp3"?"192":"best");
 }
 function selectQuality(q){
   state.quality=q;
   document.querySelectorAll("#qualities .opt").forEach(b=>b.classList.toggle("on", b.dataset.q===q));
+  updateSizeLine();
 }
 
 $("#btnDownload").onclick = async ()=>{

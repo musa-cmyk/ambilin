@@ -12,7 +12,7 @@ fn main() {
     let data = std::env::temp_dir().join("ambilin-bridge");
     let tools = Tools {
         ytdlp: bin.join("yt-dlp"), ffmpeg: Some(bin.join("ffmpeg")), qjs: None,
-        gallery_dl: data.join("bin/gallery-dl"), cookies_file: data.join("cookies.txt"),
+        gallery_dl: data.join("bin/gallery-dl"), cookies_file: data.join("cookies.txt"), deno: data.join("bin/deno"), cache_dir: data.join("cache"),
     };
     let app = App::new(tools, &data, data.join("unduhan"), "1.0.18".into(), Some(ui.join("static/qr_dukung.png")));
     let l = TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();

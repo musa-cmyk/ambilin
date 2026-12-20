@@ -114,7 +114,7 @@ impl App {
         vec![
             ("yt-dlp".into(), self.ytdlp_version()),
             ("FFmpeg".into(), if self.tools.ffmpeg.is_some() { "ada" } else { "TIDAK ADA" }.into()),
-            ("JS".into(), if self.tools.qjs.is_some() { "QuickJS" } else { "-" }.into()),
+            ("JS".into(), if self.tools.deno.exists() { "Deno (cepat)" } else if self.tools.qjs.is_some() { "QuickJS" } else { "-" }.into()),
             ("Cookies".into(), s["cookies_browser"].as_str().filter(|v| !v.is_empty()).unwrap_or(if self.tools.cookies_file.exists() { "cookies.txt" } else { "-" }).into()),
         ]
     }
@@ -125,7 +125,15 @@ impl App {
             ["api", "status"] => Ok(json!({
                 "ytdlp": self.ytdlp_version(), "ffmpeg": self.tools.ffmpeg.is_some(), "deno": self.tools.qjs.is_some(),
                 "lan_url": null, "local": true, "cookies_file": self.tools.cookies_file.exists(), "app": true,
+                "fast_youtube": self.tools.deno.exists(),
             })),
+            ["api", "fast-youtube"] => {
+                self.tools.ensure_deno().map_err(|e| {
+                    self.diag.log("DENO", &e);
+                    e
+                })?;
+                Ok(json!({"ok": true}))
+            }
             ["api", "settings"] => {
                 if body.is_object() {
                     self.store.settings.update(|m| {
@@ -148,7 +156,16 @@ impl App {
                     return Err("Tempel link yang diawali http:// atau https://".into());
                 }
                 let cookies = self.store.settings()["cookies_browser"].as_str().unwrap_or("").to_string();
-                self.tools.info(url, &cookies).map(|(s, _)| s).map_err(|e| {
+                self.tools.info(url, &cookies).map(|(mut s, note)| {
+                    if !note.is_empty() {
+                        // Browser login can't be read: stop trying it on every link.
+                        self.store.settings.update(|m| {
+                            m.insert("cookies_browser".into(), json!(""));
+                        });
+                        s["note"] = json!(note);
+                    }
+                    s
+                }).map_err(|e| {
                     self.diag.log("CEK", &format!("{} · {url} → {}", detect_platform(url).1, e.trim()));
                     clean_error(&e)
                 })

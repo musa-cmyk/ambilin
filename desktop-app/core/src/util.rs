@@ -150,6 +150,11 @@ pub fn clean_error(raw: &str) -> String {
         .trim()
         .to_string();
     let low = msg.to_lowercase();
+    if low.contains("cookie database") || low.contains("dpapi") || low.contains("failed to decrypt") || low.contains("app-bound") {
+        return "Login dari browser tidak bisa dibaca. Chrome dan Edge mengunci data loginnya. Buka Pengaturan, \
+                pilih Firefox, atau pilih \"Tidak dipakai\" (YouTube, TikTok, Pinterest, dan Telegram tidak butuh login)."
+            .into();
+    }
     if ["login", "cookies", "rate-limit", "private", "authenticat"].iter().any(|k| low.contains(k)) {
         return "Konten ini butuh login atau sedang dibatasi platform. Buka Pengaturan, pilih browser tempat Anda login \
                 (disarankan Firefox), atau coba lagi nanti."

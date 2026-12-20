@@ -23,6 +23,8 @@ fn tools(bin: &Path, data: &Path) -> Tools {
         qjs: opt(if cfg!(windows) { "qjs.exe" } else { "qjs" }),
         gallery_dl: data.join("bin").join(if cfg!(windows) { "gallery-dl.exe" } else { "gallery-dl" }),
         cookies_file: data.join("cookies.txt"),
+        deno: data.join("bin").join(if cfg!(windows) { "deno.exe" } else { "deno" }),
+        cache_dir: data.join("cache"),
     }
 }
 

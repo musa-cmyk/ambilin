@@ -15,7 +15,7 @@ fn main() {
         ffmpeg: Some(bin.join("ffmpeg")),
         qjs: None,
         gallery_dl: data.join("bin/gallery-dl"),
-        cookies_file: data.join("cookies.txt"),
+        cookies_file: data.join("cookies.txt"), deno: data.join("bin/deno"), cache_dir: data.join("cache"),
     };
     let app = App::new(tools, &data, data.join("unduhan"), "1.0.0".into(), None);
     let url = format!("{base}/klip.mp4");

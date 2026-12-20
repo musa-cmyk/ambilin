@@ -11,6 +11,19 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub const GALLERY_DL_URL: &str = "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.exe";
+/// Deno makes YouTube link checks fast; downloaded only when the user turns on "Percepat YouTube".
+pub const DENO_URL: &str = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip";
+/// Platforms where logging in matters. Other platforms never get browser cookies
+/// (YouTube can even refuse requests that carry them).
+const LOGIN_PLATFORMS: [&str; 3] = ["instagram", "facebook", "x"];
+
+/// The browser's cookie store could not be read (Chrome/Edge lock and encrypt it).
+pub fn cookie_trouble(err: &str) -> bool {
+    let l = err.to_lowercase();
+    l.contains("cookie database") || l.contains("cookies database") || l.contains("could not copy") || l.contains("dpapi")
+        || l.contains("failed to decrypt") || l.contains("cookies from browser") || l.contains("app-bound")
+}
+pub const COOKIE_NOTE: &str = "Login browser tidak bisa dibaca (Chrome/Edge mengunci datanya), jadi link dibuka tanpa login.";
 const VIDEO_LADDER: [u64; 8] = [2160, 1440, 1080, 720, 480, 360, 240, 144];
 
 #[derive(Clone)]
@@ -21,6 +34,10 @@ pub struct Tools {
     /// Where gallery-dl lives (or will be downloaded to on first use).
     pub gallery_dl: PathBuf,
     pub cookies_file: PathBuf,
+    /// Optional fast JavaScript runtime for YouTube (downloaded on request).
+    pub deno: PathBuf,
+    /// yt-dlp's cache (keeps solved YouTube players so later checks are quicker).
+    pub cache_dir: PathBuf,
 }
 
 /// What the UI needs while a download runs.
@@ -39,15 +56,25 @@ impl Tools {
         if let Some(f) = &self.ffmpeg {
             a.extend(["--ffmpeg-location".into(), f.to_string_lossy().into()]);
         }
+        a.extend(["--cache-dir".into(), self.cache_dir.to_string_lossy().into()]);
+        // yt-dlp uses the fastest one available: Deno (ours or installed) > Node (if installed) > QuickJS.
+        if self.deno.exists() {
+            a.extend(["--js-runtimes".into(), format!("deno:{}", self.deno.to_string_lossy())]);
+        }
+        a.extend(["--js-runtimes".into(), "node".into()]);
         if let Some(q) = &self.qjs {
             a.extend(["--js-runtimes".into(), format!("quickjs:{}", q.to_string_lossy())]);
         }
-        if self.cookies_file.exists() {
-            a.extend(["--cookies".into(), self.cookies_file.to_string_lossy().into()]);
-        } else if !cookies_browser.is_empty() {
-            a.extend(["--cookies-from-browser".into(), cookies_browser.into()]);
+        let platform = detect_platform(url).0;
+        // Threads videos are fetched with an empty url: no login needed there either.
+        if LOGIN_PLATFORMS.contains(&platform) {
+            if self.cookies_file.exists() {
+                a.extend(["--cookies".into(), self.cookies_file.to_string_lossy().into()]);
+            } else if !cookies_browser.is_empty() {
+                a.extend(["--cookies-from-browser".into(), cookies_browser.into()]);
+            }
         }
-        if detect_platform(url).0 == "youtube" {
+        if platform == "youtube" {
             a.push("--no-playlist".into());
         }
         a
@@ -71,7 +98,18 @@ impl Tools {
     }
 
     // ------------------------------------------------------------------ cek link
+    /// Checks a link. If the browser's cookies cannot be read, tries again without them
+    /// and says so in the second value.
     pub fn info(&self, url: &str, cookies_browser: &str) -> Result<(Value, String), String> {
+        match self.info_once(url, cookies_browser) {
+            Err(e) if !cookies_browser.is_empty() && cookie_trouble(&e) => {
+                self.info_once(url, "").map(|(v, _)| (v, COOKIE_NOTE.into()))
+            }
+            r => r,
+        }
+    }
+
+    fn info_once(&self, url: &str, cookies_browser: &str) -> Result<(Value, String), String> {
         let (pkey, pname) = detect_platform(url);
         if pkey == "threads" {
             let p = threads::fetch(url)?;
@@ -136,6 +174,37 @@ impl Tools {
         Ok(self.gallery_dl.clone())
     }
 
+    /// "Percepat YouTube": downloads Deno once (~40 MB) into the app's data folder.
+    pub fn ensure_deno(&self) -> Result<PathBuf, String> {
+        if self.deno.exists() {
+            return Ok(self.deno.clone());
+        }
+        if !cfg!(windows) {
+            return Err("Hanya untuk Windows.".into());
+        }
+        if let Some(d) = self.deno.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        let resp = ureq::AgentBuilder::new()
+            .timeout(Duration::from_secs(600))
+            .try_proxy_from_env(true)
+            .build()
+            .get(DENO_URL)
+            .call()
+            .map_err(|e| format!("Gagal mengunduh mesin YouTube: {e}"))?;
+        let mut bytes = Vec::new();
+        resp.into_reader().take(200 * 1024 * 1024).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("Berkas mesin rusak: {e}"))?;
+        let mut entry = zip.by_name("deno.exe").map_err(|e| format!("Berkas mesin rusak: {e}"))?;
+        let tmp = self.deno.with_extension("part");
+        {
+            let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+            std::io::copy(&mut entry, &mut f).map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(&tmp, &self.deno).map_err(|e| e.to_string())?;
+        Ok(self.deno.clone())
+    }
+
     fn gallery_args(&self, cookies_browser: &str) -> Vec<String> {
         if self.cookies_file.exists() {
             vec!["--cookies".into(), self.cookies_file.to_string_lossy().into()]
@@ -160,6 +229,19 @@ impl Tools {
     /// Runs the download into `work` and returns the finished files.
     #[allow(clippy::too_many_arguments)]
     pub fn download(
+        &self, url: &str, fmt: &str, quality: &str, engine: &str, cookies_browser: &str, work: &Path, p: &dyn Progress,
+    ) -> Result<(Vec<PathBuf>, Option<String>), String> {
+        match self.download_once(url, fmt, quality, engine, cookies_browser, work, p) {
+            Err(e) if !cookies_browser.is_empty() && cookie_trouble(&e) && !p.cancelled() => {
+                p.update(None, "Login browser tidak terbaca, mencoba tanpa login...", None, None, 0, 0);
+                self.download_once(url, fmt, quality, engine, "", work, p)
+            }
+            r => r,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn download_once(
         &self, url: &str, fmt: &str, quality: &str, engine: &str, cookies_browser: &str, work: &Path, p: &dyn Progress,
     ) -> Result<(Vec<PathBuf>, Option<String>), String> {
         std::fs::create_dir_all(work).map_err(|e| e.to_string())?;
@@ -482,5 +564,39 @@ mod tests {
         assert_eq!(s["heights"], json!([720]));
         assert_eq!(s["kind"], "video");
         assert_eq!(s["platform"], "youtube");
+    }
+}
+
+#[cfg(test)]
+mod tests_cookies {
+    use super::*;
+    fn t() -> Tools {
+        Tools {
+            ytdlp: "y".into(), ffmpeg: None, qjs: Some("q.exe".into()), gallery_dl: "g".into(),
+            cookies_file: "/tidak/ada/cookies.txt".into(), deno: "/tidak/ada/deno.exe".into(), cache_dir: "c".into(),
+        }
+    }
+    #[test]
+    fn cookies_only_for_login_platforms() {
+        let yt = t().common("https://www.youtube.com/watch?v=2jq_H8UIxRo", "chrome");
+        assert!(!yt.iter().any(|a| a == "--cookies-from-browser"));
+        assert!(yt.iter().any(|a| a == "--no-playlist"));
+        let ig = t().common("https://www.instagram.com/reel/abc/", "chrome");
+        assert!(ig.iter().any(|a| a == "--cookies-from-browser"));
+    }
+    #[test]
+    fn runtimes_in_order() {
+        let a = t().common("https://youtu.be/x", "");
+        let rt: Vec<&String> = a.iter().enumerate().filter(|(i, _)| *i > 0 && a[i - 1] == "--js-runtimes").map(|(_, v)| v).collect();
+        assert_eq!(rt, vec!["node", "quickjs:q.exe"]);
+        assert!(a.iter().any(|x| x == "--cache-dir"));
+    }
+    #[test]
+    fn recognizes_cookie_errors() {
+        assert!(cookie_trouble("ERROR: Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271 for more info"));
+        assert!(cookie_trouble("Failed to decrypt with DPAPI"));
+        assert!(!cookie_trouble("ERROR: [youtube] x: Video unavailable"));
+        let m = util::clean_error("ERROR: Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271 for more info");
+        assert!(m.contains("Firefox"), "{m}");
     }
 }

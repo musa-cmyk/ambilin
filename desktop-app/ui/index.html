@@ -32,6 +32,8 @@
   .btn.ghost:hover{border-color:var(--ink)}
   .btn.big{width:100%;padding:16px;font-size:16px;margin-top:18px}
   .hint{color:var(--muted);font-size:13px;margin-top:10px}
+  .note{margin-top:12px;padding:12px 14px;border-radius:12px;background:#f3efe3;color:#5b4a1e;font-size:14px;line-height:1.5}
+  .note .btn{margin-top:8px}
   .err{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:11px 14px;margin-top:14px;font-size:14px;display:none}
   .media{display:none;margin-top:16px}
   .meta{display:flex;gap:16px}
@@ -108,6 +110,7 @@
     </div>
     <div class="hint" id="hint">Mendukung video, reels, shorts, Threads, X, postingan foto/carousel, pin, dan video kanal Telegram publik.</div>
     <div class="err" id="err"></div>
+    <div class="note" id="note" style="display:none"></div>
 
     <div class="media" id="media">
       <div class="meta">
@@ -158,16 +161,18 @@
   <h3>Pengaturan</h3>
   <label for="setDir">Folder hasil unduhan</label>
   <input id="setDir">
-  <label for="setCookie">Login dari browser (untuk konten Instagram/Facebook yang butuh login)</label>
+  <label>Percepat YouTube</label>
+  <div class="hint" id="fastState" style="margin-top:4px"></div>
+  <label for="setCookie">Login dari browser (hanya untuk Instagram, Facebook, dan X yang butuh login)</label>
   <select id="setCookie">
-    <option value="">Tidak dipakai</option>
+    <option value="">Tidak dipakai (disarankan)</option>
     <option value="firefox">Firefox (paling andal)</option>
-    <option value="edge">Microsoft Edge</option>
-    <option value="chrome">Google Chrome</option>
+    <option value="edge">Microsoft Edge (sering gagal)</option>
+    <option value="chrome">Google Chrome (sering gagal)</option>
     <option value="brave">Brave</option>
     <option value="opera">Opera</option>
   </select>
-  <div class="hint">Untuk Chrome/Edge, tutup dulu browsernya sebelum mengunduh. Cara lain: taruh file <b>cookies.txt</b> di folder aplikasi.</div>
+  <div class="hint">YouTube, TikTok, Pinterest, Threads, dan Telegram tidak butuh login. Chrome dan Edge versi baru mengunci data loginnya, jadi sering tidak terbaca; Firefox paling andal. Cara lain: taruh file <b>cookies.txt</b> di folder aplikasi.</div>
   <div class="err" id="setErr"></div>
   <p style="margin:16px 0 0"><button class="btn ghost" type="button" onclick="document.getElementById('dlg').close(); Standar.openSupport()">☕ Dukung Pengembang</button>
     <button class="btn ghost" type="button" onclick="document.getElementById('dlg').close(); Standar.openAbout()">Tentang Ambilin</button>
@@ -228,12 +233,42 @@ async function check(){
   showErr($("#err"),""); $("#done").style.display="none";
   if(!url){ showErr($("#err"),"Tempel link dulu."); return; }
   $("#btnCheck").disabled=true; $("#btnCheck").textContent="Memeriksa...";
-  $("#media").style.display="none";
+  $("#media").style.display="none"; hideNote();
+  const yt = /youtube\.com|youtu\.be/i.test(url);
+  const t0 = Date.now();
+  const tick = setInterval(()=>{
+    const sec = Math.round((Date.now()-t0)/1000);
+    $("#btnCheck").textContent = "Memeriksa... "+sec+" dtk";
+    if(yt && !state.fast && sec===8) showFastTip(true);
+  }, 1000);
   try{
     const info = await api("/api/info",{url});
     state.info = info; renderInfo(info);
-  }catch(e){ showErr($("#err"), e.message); }
-  finally{ $("#btnCheck").disabled=false; $("#btnCheck").textContent="Cek Link"; }
+    if(info.note) showNote(escapeHtml(info.note)+" Pengaturan login browser dikembalikan ke <b>Tidak dipakai</b>.");
+    else if(yt && !state.fast && Date.now()-t0 > 8000) showFastTip(false);
+    else hideNote();
+  }catch(e){ showErr($("#err"), e.message); hideNote(); }
+  finally{ clearInterval(tick); $("#btnCheck").disabled=false; $("#btnCheck").textContent="Cek Link"; }
+}
+
+function showNote(html){ $("#note").innerHTML=html; $("#note").style.display="block"; }
+function hideNote(){ $("#note").style.display="none"; }
+function showFastTip(waiting){
+  showNote((waiting ? "YouTube sedang diproses. Dengan mesin bawaan yang hemat ukuran, pemeriksaan YouTube bisa memakan 1–3 menit, terutama yang pertama. "
+                    : "Pemeriksaan YouTube tadi lambat. ")
+    + "Aktifkan <b>Percepat YouTube</b> agar hanya beberapa detik (mengunduh mesin tambahan sekali, ±40 MB)."
+    + '<br><button class="btn ghost" type="button" onclick="enableFast(this)">⚡ Percepat YouTube</button>');
+}
+async function enableFast(btn){
+  const old = btn.textContent; btn.disabled=true; btn.textContent="Mengunduh mesin (±40 MB)...";
+  try{
+    await api("/api/fast-youtube",{}); state.fast = true; refreshStatus();
+    btn.textContent="✓ YouTube kini cepat"; renderFastSetting();
+  }catch(e){ btn.disabled=false; btn.textContent=old; alert(e.message); }
+}
+function renderFastSetting(){
+  $("#fastState").innerHTML = state.fast ? "✓ Aktif. YouTube diperiksa dengan mesin cepat (Deno)."
+    : 'Mesin bawaan hemat ukuran, tetapi YouTube bisa lambat (1–3 menit). <br><button class="btn ghost" type="button" onclick="enableFast(this)">⚡ Percepat YouTube (±40 MB, sekali)</button>';
 }
 
 function renderInfo(info){
@@ -334,7 +369,7 @@ $("#btnClear").onclick = async ()=>{ if(confirm("Hapus daftar riwayat? Berkas ya
 // Pengaturan
 $("#btnSettings").onclick = async ()=>{
   const s = await api("/api/settings"); $("#setDir").value=s.download_dir; $("#setCookie").value=s.cookies_browser||"";
-  showErr($("#setErr"),""); $("#dlg").showModal();
+  renderFastSetting(); showErr($("#setErr"),""); $("#dlg").showModal();
 };
 $("#btnSetCancel").onclick = ()=> $("#dlg").close();
 $("#btnSetSave").onclick = async ()=>{
@@ -344,17 +379,17 @@ $("#btnSetSave").onclick = async ()=>{
 
 function escapeHtml(s){ return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
-(async ()=>{
+async function refreshStatus(){
   try{
-    const st = await api("/api/status"); state.local = st.local;
-    const parts = ["Mesin yt-dlp "+st.ytdlp, "FFmpeg "+(st.ffmpeg?"siap":"<b>tidak ditemukan</b>")];
+    const st = await api("/api/status"); state.local = st.local; state.fast = !!st.fast_youtube;
+    const parts = ["Mesin yt-dlp "+st.ytdlp, "FFmpeg "+(st.ffmpeg?"siap":"<b>tidak ditemukan</b>"), "YouTube "+(state.fast?"mode cepat":"mode hemat")];
     if(st.cookies_file) parts.push("cookies.txt terpasang");
     $("#foot").innerHTML = parts.join(" · ") + "<br>Unduh hanya konten milik sendiri atau yang Anda punya izin untuk menyimpannya."
       + '<br><a class="link" href="#" onclick="Standar.openSupport();return false">☕ Dukung Pengembang</a> · '
       + '<a class="link" href="#" onclick="Standar.openAbout();return false">Tentang</a>';
   }catch{}
-  loadHistory();
-})();
+}
+(async ()=>{ await refreshStatus(); loadHistory(); })();
 </script>
 <script src="static/standar.js"></script>
 </body>

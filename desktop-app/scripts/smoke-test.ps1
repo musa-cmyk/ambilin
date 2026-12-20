@@ -43,6 +43,17 @@ if ("$js".Trim() -ne "42") { throw "QuickJS tidak jalan: $js" }
 Write-Host "QuickJS OK"
 (& $ytdlp -v @common --simulate (Uri "klip.mp4") 2>&1 | Select-String -Pattern "JS runtime", "yt-dlp version", "ffmpeg") | ForEach-Object { Write-Host "  $_" }
 
+# 3b. "Percepat YouTube": the Deno download the app uses must contain deno.exe that yt-dlp accepts
+$dz = Join-Path $env:RUNNER_TEMP "deno.zip"
+Invoke-WebRequest "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip" -OutFile $dz
+$dd = Join-Path $env:RUNNER_TEMP "deno"; Expand-Archive $dz $dd -Force
+$deno = Join-Path $dd "deno.exe"
+if (-not (Test-Path $deno)) { throw "deno.exe tidak ada di arsip Deno" }
+$rt = (& $ytdlp -v --js-runtimes "deno:$deno" --js-runtimes node --js-runtimes "quickjs:$qjs" --enable-file-urls --simulate (Uri "klip.mp4") 2>&1 | Select-String "JS runtimes") -join ""
+Write-Host "Dengan Deno: $rt"
+if ($rt -notmatch "deno") { throw "yt-dlp tidak memakai Deno" }
+Write-Host ("Arsip Deno: {0:N1} MB" -f ((Get-Item $dz).Length / 1MB))
+
 # 4. Size
 $size = (Get-ChildItem $dir -Recurse | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("Ukuran terpasang: {0:N1} MB; installer: {1:N1} MB" -f $size, ((Get-Item $Setup).Length / 1MB))

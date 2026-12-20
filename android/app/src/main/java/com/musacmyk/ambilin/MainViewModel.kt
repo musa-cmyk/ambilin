@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.musacmyk.ambilin.standar.Standar
 
 enum class Phase { STARTING, IDLE, CHECKING, READY }
 
@@ -47,9 +48,6 @@ data class UiState(
     val wifiOnly: Boolean = false,
     val folderPerPlatform: Boolean = false,
     val shareDirect: Boolean = false,
-    val update: AppUpdate? = null,
-    val checkingUpdate: Boolean = false,
-    val build: Int = 0,
 ) {
     val links get() = Engine.links(url)
 }
@@ -62,7 +60,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         UiState(
             defaultFormat = settings.defaultFormat, defaultQuality = settings.defaultQuality,
             wifiOnly = settings.wifiOnly, folderPerPlatform = settings.folderPerPlatform,
-            shareDirect = settings.shareDirect, build = Updater.currentBuild(app),
+            shareDirect = settings.shareDirect,
         )
     )
     val state: StateFlow<UiState> = _state
@@ -77,8 +75,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         DownloadQueue.init(app)
         refreshLogins()
-        // Look for a newer Ambilin at most twice a day.
-        if (System.currentTimeMillis() - settings.lastUpdateCheck > 12 * 3600_000L) checkUpdate(manual = false)
+        Standar.init(app)
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { Engine.init(ctx) }
@@ -360,31 +357,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setFolderPerPlatform(v: Boolean) { settings.folderPerPlatform = v; _state.update { it.copy(folderPerPlatform = v) } }
     fun setShareDirect(v: Boolean) { settings.shareDirect = v; _state.update { it.copy(shareDirect = v) } }
 
-    fun checkUpdate(manual: Boolean) {
-        if (_state.value.checkingUpdate) return
-        _state.update { it.copy(checkingUpdate = true) }
-        viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { Updater.check(ctx) } }
-            settings.lastUpdateCheck = System.currentTimeMillis()
-            val found = result.getOrNull()
-            val show = found?.takeIf { manual || it.build != settings.skippedBuild }
-            _state.update {
-                it.copy(
-                    checkingUpdate = false, update = show,
-                    notice = if (!manual) it.notice else when {
-                        result.isFailure -> "Gagal cek pembaruan: periksa internet"
-                        found == null -> "Ambilin sudah versi terbaru (build ${it.build})"
-                        else -> null
-                    },
-                )
-            }
-        }
-    }
-
-    fun skipUpdate() {
-        _state.value.update?.let { settings.skippedBuild = it.build }
-        _state.update { it.copy(update = null) }
-    }
 
     companion object {
         fun formatsFor(info: MediaInfo): List<Fmt> = when (info.kind) {

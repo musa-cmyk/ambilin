@@ -16,3 +16,7 @@ desktop/riwayat.json
 desktop/cookies.txt
 __pycache__/
 *.pyc
+
+# Fitur standar (laptop)
+desktop/standar.json
+desktop/VERSION

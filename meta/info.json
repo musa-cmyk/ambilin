@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "announcements": [
+    {
+      "id": "2026-12-20-selamat-datang",
+      "type": "info",
+      "title": "Selamat datang di Ambilin 👋",
+      "body": "Terima kasih sudah memakai Ambilin. Info dan versi baru akan muncul di lonceng ini, jadi Anda tidak perlu membuka GitHub. Ada saran atau kendala? Tulis di halaman Issues.",
+      "url": "https://github.com/musa-cmyk/ambilin/issues",
+      "date": "2026-12-20",
+      "minVersion": "",
+      "maxVersion": "",
+      "pinned": false
+    }
+  ],
+  "donation": {
+    "saweria": "https://saweria.co/pixeldev",
+    "trakteer": "",
+    "github": "",
+    "message": "Ambilin gratis, tanpa iklan, dan open source. Kalau aplikasi ini membantu, dukung pengembangannya supaya bisa terus diperbaiki dan diperbarui 🙏"
+  }
+}

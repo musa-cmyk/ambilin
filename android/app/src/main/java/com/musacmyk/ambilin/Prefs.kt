@@ -30,14 +30,6 @@ class Prefs(context: Context) {
         get() = p.getBoolean("bagikan_langsung", false)
         set(v) = p.edit().putBoolean("bagikan_langsung", v).apply()
 
-    var lastUpdateCheck: Long
-        get() = p.getLong("cek_update", 0L)
-        set(v) = p.edit().putLong("cek_update", v).apply()
-
-    var skippedBuild: Int
-        get() = p.getInt("lewati_build", 0)
-        set(v) = p.edit().putInt("lewati_build", v).apply()
-
     companion object {
         fun onMeteredNetwork(context: Context): Boolean {
             val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false

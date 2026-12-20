@@ -80,6 +80,10 @@ import com.musacmyk.ambilin.Phase
 import com.musacmyk.ambilin.Platform
 import com.musacmyk.ambilin.TaskStatus
 import com.musacmyk.ambilin.UiState
+import com.musacmyk.ambilin.standar.Standar
+import com.musacmyk.ambilin.standar.ui.ImportantDialog
+import com.musacmyk.ambilin.standar.ui.NotifBell
+import com.musacmyk.ambilin.standar.ui.NotifPanel
 
 @Composable
 fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
@@ -88,6 +92,8 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
     val history by vm.history.collectAsState()
     val snack = remember { SnackbarHostState() }
     var showSettings by remember { mutableStateOf(false) }
+    var showNotif by remember { mutableStateOf(false) }
+    val std by Standar.state.collectAsState()
     val context = LocalContext.current
 
     LaunchedEffect(s.notice) {
@@ -113,12 +119,11 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            full { Header(onSettings = { showSettings = true }) }
+            full { Header(unread = std.unread, onBell = { showNotif = true }, onSettings = { showSettings = true }) }
             full { Tabs(s.tab, tasks.count { it.active }, history.size, vm::setTab) }
             if (s.tab == 1) {
                 resultsGrid(history, rs, loader, context, vm)
             } else {
-                s.update?.let { u -> full { UpdateBanner(u, vm) } }
                 full { Platforms(Platform.of(s.url)) }
                 s.clipLink?.let { link -> full { ClipBanner(link, vm) } }
                 full { InputCard(s, vm) }
@@ -146,12 +151,16 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
     }
 
     if (showSettings) {
-        SettingsDialog(s, vm, onImportCookies, onClose = { showSettings = false })
+        SettingsDialog(s, vm, onImportCookies, onOpenNotif = { showSettings = false; showNotif = true }, onClose = { showSettings = false })
     }
+    if (showNotif) {
+        NotifPanel(std, onClose = { showNotif = false })
+    }
+    std.important?.let { if (!showNotif) ImportantDialog(it) }
 }
 
 @Composable
-private fun Header(onSettings: () -> Unit) {
+private fun Header(unread: Int, onBell: () -> Unit, onSettings: () -> Unit) {
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text("Ambilin", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
@@ -161,6 +170,7 @@ private fun Header(onSettings: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
             )
         }
+        NotifBell(unread, onBell)
         IconButton(onClick = onSettings) {
             Icon(Icons.Filled.Settings, contentDescription = "Pengaturan", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }

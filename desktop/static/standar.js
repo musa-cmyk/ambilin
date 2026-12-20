@@ -1,0 +1,101 @@
+/* Fitur standar Ambilin (laptop): lonceng notifikasi & update, dukung pengembang, tentang.
+   Hanya memanggil /standar/* di server lokal; server yang mengambil data dari GitHub. */
+(function () {
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const $ = s => document.querySelector(s);
+  let S = null;
+
+  async function call(path, post) {
+    const r = await fetch("/standar" + path, post ? {method: "POST"} : {});
+    return r.json();
+  }
+
+  function modal(html) {
+    const m = document.createElement("div");
+    m.className = "std-modal";
+    m.innerHTML = `<div class="std-box">${html}</div>`;
+    m.addEventListener("click", e => { if (e.target === m) close(m); });
+    document.body.appendChild(m);
+    return m;
+  }
+  function close(m) { m.dispatchEvent(new Event("close")); m.remove(); }
+
+  // ---------------------------------------------------------------- lonceng
+  function renderBell() {
+    const b = $("#stdBell");
+    if (!b || !S) return;
+    const n = S.unread;
+    b.querySelector(".std-badge")?.remove();
+    if (n > 0) b.insertAdjacentHTML("beforeend", `<span class="std-badge">${n > 9 ? "9+" : n}</span>`);
+    b.title = n ? `Notifikasi (${n} belum dibaca)` : "Notifikasi";
+  }
+
+  function panelHtml() {
+    const items = [];
+    const u = S.update;
+    if (u) items.push(`<div class="std-item">${u.unread ? '<span class="std-dot"></span>' : ""}<span class="std-tag update">Update</span>
+      <span class="std-date">${esc(u.date)}</span><b>Update tersedia v${esc(u.version)}</b><p>${esc(u.notes || "")}</p>
+      <div class="std-row"><a class="btn" href="${esc(u.download)}" target="_blank" rel="noopener">Unduh pembaruan</a>
+      <a class="link" href="${esc(u.page)}" target="_blank" rel="noopener">Halaman rilis</a></div>
+      <p class="std-muted" style="margin-top:8px">Ekstrak ZIP baru ke folder yang sama (timpa), lalu jalankan Jalankan.bat. Pengaturan & riwayat tetap.</p></div>`);
+    for (const a of S.announcements) {
+      const tag = {penting: "Penting", update: "Update"}[a.type] || "Info";
+      items.push(`<div class="std-item">${a.unread ? '<span class="std-dot"></span>' : ""}<span class="std-tag ${esc(a.type)}">${tag}${a.pinned ? " · Disematkan" : ""}</span>
+        <span class="std-date">${esc(a.date)}</span><b>${esc(a.title)}</b><p>${esc(a.body)}</p>
+        ${a.url ? `<div class="std-row"><a class="link" href="${esc(a.url)}" target="_blank" rel="noopener">Buka</a></div>` : ""}</div>`);
+    }
+    if (!items.length) items.push(`<p class="std-muted">Belum ada info baru. ${esc(S.config.app_name)} v${esc(S.version)} adalah versi terbaru yang diketahui.</p>`);
+    const last = S.last_checked ? new Date(S.last_checked * 1000).toLocaleString("id-ID", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"}) : "-";
+    return `<h3>Notifikasi</h3>${items.join("")}
+      <div class="std-row"><button class="btn ghost" id="stdCheck">Periksa sekarang</button>
+      <span class="std-muted">Terakhir diperiksa: ${last}</span><span style="flex:1"></span><button class="btn" id="stdClose">Tutup</button></div>`;
+  }
+
+  function openPanel() {
+    const m = modal(panelHtml());
+    const wire = () => {
+      m.querySelector("#stdClose").onclick = () => close(m);
+      m.querySelector("#stdCheck").onclick = async e => {
+        e.target.disabled = true; e.target.textContent = "Memeriksa…";
+        try { S = await call("/refresh", true); } catch {}
+        m.querySelector(".std-box").innerHTML = panelHtml(); wire();
+      };
+    };
+    wire();
+    m.addEventListener("close", async () => { try { await call("/read", true); S.unread = 0; } catch {} renderBell(); });
+  }
+
+  function showImportant(a) {
+    const m = modal(`<h3>${esc(a.title)}</h3><p style="white-space:pre-line">${esc(a.body)}</p>
+      <div class="std-row" style="justify-content:flex-end">${a.url ? `<a class="btn" href="${esc(a.url)}" target="_blank" rel="noopener">Buka</a>` : ""}
+      <button class="btn ${a.url ? "ghost" : ""}" id="stdOk">${a.url ? "Tutup" : "Mengerti"}</button></div>`);
+    m.querySelector("#stdOk").onclick = () => close(m);
+    m.addEventListener("close", () => call("/important/" + encodeURIComponent(a.id), true).catch(() => {}));
+  }
+
+  // ---------------------------------------------------------------- mulai
+  window.Standar = {
+    get state() { return S; }, modal, close, esc, call,
+    openPanel,
+  };
+
+  async function start() {
+    const header = document.querySelector("header");
+    if (header && !$("#stdBell")) {
+      const bell = document.createElement("button");
+      bell.className = "iconbtn std-bell"; bell.id = "stdBell"; bell.textContent = "🔔";
+      bell.onclick = openPanel;
+      const right = document.createElement("div");
+      right.style.cssText = "display:flex;gap:8px";
+      const settings = $("#btnSettings");
+      header.appendChild(right);
+      right.appendChild(bell);
+      if (settings) right.appendChild(settings);
+    }
+    try { S = await call("/state"); } catch { return; }
+    renderBell();
+    if (S.important) showImportant(S.important);
+    document.dispatchEvent(new CustomEvent("standar:ready"));
+  }
+  document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", start) : start();
+})();

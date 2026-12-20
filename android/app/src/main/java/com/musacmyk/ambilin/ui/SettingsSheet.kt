@@ -1,8 +1,6 @@
 package com.musacmyk.ambilin.ui
 
-import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -32,14 +30,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.musacmyk.ambilin.AppUpdate
+import com.musacmyk.ambilin.standar.Standar
 import com.musacmyk.ambilin.LoginActivity
 import com.musacmyk.ambilin.Logins
 import com.musacmyk.ambilin.MainViewModel
 import com.musacmyk.ambilin.UiState
 
 @Composable
-internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -> Unit, onClose: () -> Unit) {
+internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -> Unit, onOpenNotif: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.refreshLogins() }
 
@@ -104,10 +102,12 @@ internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -
 
                 Divider()
                 Section("Mesin & aplikasi")
-                Note("Ambilin build ${s.build} · yt-dlp ${s.engineVersion}")
+                Note("Ambilin v${Standar.state.value.installedVersion} · yt-dlp ${s.engineVersion}")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BusyButton(s.updating, "Perbarui mesin", "Memperbarui…", vm::updateEngine)
-                    BusyButton(s.checkingUpdate, "Cek versi aplikasi", "Memeriksa…") { vm.checkUpdate(manual = true) }
+                    OutlinedButton(onClick = { Standar.refresh(force = true); onOpenNotif() }, shape = RoundedCornerShape(10.dp)) {
+                        Text("Info & pembaruan", fontSize = 13.sp)
+                    }
                 }
 
                 Divider()
@@ -142,26 +142,5 @@ private fun BusyButton(busy: Boolean, label: String, busyLabel: String, onClick:
             Spacer(Modifier.width(6.dp))
         }
         Text(if (busy) busyLabel else label, fontSize = 13.sp)
-    }
-}
-
-@Composable
-internal fun UpdateBanner(u: AppUpdate, vm: MainViewModel) {
-    val context = LocalContext.current
-    Panel(tint = MaterialTheme.colorScheme.primaryContainer, padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
-        Text("Versi baru Ambilin tersedia (build ${u.build})", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-        Note("Unduh APK-nya, lalu buka untuk memasang. Riwayat dan login tetap aman.")
-        Spacer(Modifier.size(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { openLink(context, u.url) }, shape = RoundedCornerShape(10.dp)) { Text("Unduh pembaruan") }
-            TextButton(onClick = { openLink(context, u.page) }) { Text("Lihat isi") }
-            TextButton(onClick = vm::skipUpdate) { Text("Nanti") }
-        }
-    }
-}
-
-private fun openLink(context: Context, url: String) {
-    runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

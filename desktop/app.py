@@ -23,6 +23,8 @@ from flask import Flask, abort, jsonify, render_template, request, send_file
 import yt_dlp
 from yt_dlp.utils import DownloadCancelled
 
+import standar
+
 APP_NAME = "Ambilin"
 PORT = int(os.environ.get("SD_PORT", "8765"))
 BASE = Path(__file__).resolve().parent
@@ -48,6 +50,7 @@ PLATFORMS = [
 VIDEO_LADDER = [2160, 1440, 1080, 720, 480, 360, 240, 144]
 
 app = Flask(__name__)
+app.register_blueprint(standar.bp)
 JOBS = {}
 JOBS_LOCK = threading.Lock()
 HISTORY_LOCK = threading.Lock()
@@ -555,6 +558,7 @@ def history_clear():
 
 if __name__ == "__main__":
     shutil.rmtree(TMP_DIR, ignore_errors=True)
+    standar.init()
     ip = lan_ip()
     print("=" * 56)
     print(f"  {APP_NAME} siap dipakai")

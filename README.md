@@ -10,15 +10,21 @@ Ambilin tersedia dalam dua versi:
 |---|---|---|
 | Folder | [`android/`](android) | [`desktop/`](desktop) |
 | Cara pasang | Unduh APK dari [Releases](../../releases/latest) | Unduh ZIP dari [Releases](../../releases/latest), klik `Jalankan.bat` |
-| Format | MP4, MP3, M4A, Asli | MP4, WEBM, MP3, M4A, Asli, **foto & carousel** |
-| Kualitas video | Terbaik sampai 144p | Terbaik, 4K, 2K, 1080p sampai 144p |
-| Kualitas MP3 | 320 / 192 / 128 kbps | 320 / 192 / 128 kbps |
-| Bagikan → Ambilin | ✅ langsung dari aplikasi TikTok/IG/YouTube/X | — |
+| Format | MP4, MP3, M4A, Asli, foto | MP4, WEBM, MP3, M4A, Asli, foto |
+| Kualitas | Video Terbaik–144p, MP3 320/192/128 kbps, **dengan perkiraan ukuran** | Video Terbaik/4K–144p, MP3 320/192/128 kbps |
+| Bagikan → Ambilin | ✅ (bisa langsung masuk antrean) | — |
 | Unduh di latar belakang + notifikasi | ✅ | — |
 | Antrean & banyak link sekaligus | ✅ | — |
-| Perkiraan ukuran file | ✅ | — |
-| X & Threads | ✅ (Threads: video & foto) | X saja |
-| Dibuka dari HP lewat Wi-Fi | — | ✅ |
+| Potong bagian video/audio | ✅ | — |
+| Subtitle (tanam / .srt) | ✅ | — |
+| Pilih item dari playlist | ✅ | — |
+| Galeri hasil (tab Hasil) | ✅ | Riwayat |
+| Thumbnail & caption + sumber (.txt) | ✅ | — |
+| Login IG/FB/X di aplikasi | ✅ | lewat cookies browser |
+| Cek pembaruan aplikasi | ✅ | otomatis tiap dibuka |
+| Unduh hanya Wi-Fi, folder per platform | ✅ | — |
+| Foto & carousel | ✅ IG, X, Threads, Pinterest, TikTok, FB | ✅ |
+| X & Threads | ✅ | X saja |
 
 ## Memasang di HP
 

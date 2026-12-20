@@ -164,7 +164,7 @@ object DownloadQueue {
                 update(id) { it.copy(title = post.title, thumbnail = it.thumbnail ?: post.images.firstOrNull()) }
                 val base = Engine.safeName(post.title)
                 if (post.videos.isNotEmpty()) {
-                    Engine.download(app, post.videos, t.fmt, "best", workDir, id, base, Threads.headers, progress)
+                    Engine.download(app, post.videos, t.fmt, "best", workDir, id, base, Threads.headers, onProgress = progress)
                 }
                 val wantsPhotos = t.fmt == Fmt.MP4 || t.fmt == Fmt.ASLI
                 if (post.images.isNotEmpty() && (post.videos.isEmpty() || wantsPhotos)) {

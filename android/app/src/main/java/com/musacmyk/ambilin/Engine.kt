@@ -149,14 +149,21 @@ object Engine {
         val out = try {
             YoutubeDL.getInstance().execute(req, null, null).out
         } catch (e: Exception) {
+            // Photo posts make yt-dlp fail ("no video formats"); try reading the photos instead.
+            Photos.fetch(url)?.let { return it.toInfo(url) }
             throw EngineException(friendly(e.message))
         }
         val json = try {
             JSONObject(out.substring(out.indexOf('{')))
         } catch (e: Exception) {
+            Photos.fetch(url)?.let { return it.toInfo(url) }
             throw EngineException("Tidak ada media yang bisa diunduh dari link ini.")
         }
-        return summarize(url, json)
+        return try {
+            summarize(url, json)
+        } catch (e: EngineException) {
+            Photos.fetch(url)?.toInfo(url) ?: throw e
+        }
     }
 
     private fun summarize(url: String, info: JSONObject): MediaInfo {
@@ -185,7 +192,7 @@ object Engine {
             }
         }
         if (!hasVideo && !hasAudio) {
-            throw EngineException("Link ini berisi foto. Versi HP baru mendukung foto dari Threads; untuk platform lain pakai Ambilin versi laptop.")
+            throw EngineException("Link ini tidak berisi video atau audio.")
         }
         if (hasVideo && heights.isEmpty()) heights += VIDEO_LADDER
         val first = items.first()

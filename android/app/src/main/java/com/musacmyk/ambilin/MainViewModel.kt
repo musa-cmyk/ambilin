@@ -40,6 +40,16 @@ data class UiState(
     /** Chosen playlist/carousel items (1-based). */
     val picked: Set<Int> = emptySet(),
     val tab: Int = 0,
+    // Settings
+    val logins: Map<Logins.Site, Boolean> = emptyMap(),
+    val defaultFormat: String = "terakhir",
+    val defaultQuality: String = "best",
+    val wifiOnly: Boolean = false,
+    val folderPerPlatform: Boolean = false,
+    val shareDirect: Boolean = false,
+    val update: AppUpdate? = null,
+    val checkingUpdate: Boolean = false,
+    val build: Int = 0,
 ) {
     val links get() = Engine.links(url)
 }
@@ -47,7 +57,14 @@ data class UiState(
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx get() = getApplication<Application>()
     private val prefs = app.getSharedPreferences("pengaturan", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(UiState())
+    private val settings = Prefs(app)
+    private val _state = MutableStateFlow(
+        UiState(
+            defaultFormat = settings.defaultFormat, defaultQuality = settings.defaultQuality,
+            wifiOnly = settings.wifiOnly, folderPerPlatform = settings.folderPerPlatform,
+            shareDirect = settings.shareDirect, build = Updater.currentBuild(app),
+        )
+    )
     val state: StateFlow<UiState> = _state
 
     val tasks = DownloadQueue.tasks
@@ -59,6 +76,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         DownloadQueue.init(app)
+        refreshLogins()
+        // Look for a newer Ambilin at most twice a day.
+        if (System.currentTimeMillis() - settings.lastUpdateCheck > 12 * 3600_000L) checkUpdate(manual = false)
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { Engine.init(ctx) }
@@ -77,8 +97,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------ remembered choice
-    private val lastFormat get() = runCatching { Fmt.valueOf(prefs.getString("format", "MP4")!!) }.getOrDefault(Fmt.MP4)
-    private val lastQuality get() = prefs.getString("kualitas", "best") ?: "best"
+    /** The chosen default format, or the last one used when the default is "terakhir". */
+    private val lastFormat get() = runCatching {
+        Fmt.valueOf(settings.defaultFormat.takeIf { it != "terakhir" } ?: prefs.getString("format", "MP4")!!)
+    }.getOrDefault(Fmt.MP4)
+    private val lastQuality get() = when (settings.defaultFormat) {
+        "terakhir" -> prefs.getString("kualitas", "best") ?: "best"
+        "MP4" -> settings.defaultQuality
+        "MP3" -> "192"
+        else -> "best"
+    }
 
     private fun remember(fmt: Fmt, quality: String) =
         prefs.edit().putString("format", fmt.name).putString("kualitas", quality).apply()
@@ -91,7 +119,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val link = Engine.links(text).firstOrNull() ?: return
         val s = _state.value
         val busy = (s.phase == Phase.CHECKING || s.phase == Phase.READY) && s.url.trim() != link
-        if (busy) {
+        if (busy || settings.shareDirect) {
             quickAdd(listOf(link))
             return
         }
@@ -229,16 +257,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (chosen.all { it.url != null }) {
                 // Each video gets its own queue entry, file and progress.
                 chosen.forEach { e ->
-                    DownloadQueue.add(e.url!!, e.title, Platform.of(e.url), null, s.format, s.quality, extras.copy(caption = false))
+                    DownloadQueue.add(e.url!!, e.title, Platform.of(e.url), null, s.format, s.quality, extras.copy(caption = false),
+                        kind = MediaKind.VIDEO)
                 }
             } else {
                 val items = if (chosen.size == info.entries.size) null else chosen.joinToString(",") { it.index.toString() }
                 DownloadQueue.add(info.url, info.title, info.platform, info.thumbnail, s.format, s.quality,
-                    extras.copy(playlistItems = items), caption)
+                    extras.copy(playlistItems = items), caption, info.kind)
             }
             notice = "${chosen.size} item masuk antrean"
         } else {
-            DownloadQueue.add(info.url, info.title, info.platform, info.thumbnail, s.format, s.quality, extras, caption)
+            DownloadQueue.add(info.url, info.title, info.platform, info.thumbnail, s.format, s.quality, extras, caption, info.kind)
             notice = "Masuk antrean: ${info.title.take(40)}"
         }
         _state.update { it.copy(phase = Phase.IDLE, url = "", info = null, error = null, notice = notice) }
@@ -301,12 +330,60 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }.getOrElse { "Gagal impor: ${it.message}" }
             }
             _state.update { it.copy(notice = msg, hasCookies = Engine.hasCookies(ctx)) }
+            refreshLogins()
         }
     }
 
     fun removeCookies() {
         Engine.clearCookies(ctx)
-        _state.update { it.copy(hasCookies = false, notice = "cookies.txt dihapus") }
+        Web.loadCookies(ctx)
+        refreshLogins()
+        _state.update { it.copy(hasCookies = false, notice = "Semua login & cookies dihapus") }
+    }
+
+    fun refreshLogins() {
+        Web.loadCookies(ctx)
+        _state.update {
+            it.copy(logins = Logins.Site.entries.associateWith { s -> Logins.isLoggedIn(ctx, s) }, hasCookies = Engine.hasCookies(ctx))
+        }
+    }
+
+    fun logout(site: Logins.Site) {
+        Logins.logout(ctx, site)
+        refreshLogins()
+        _state.update { it.copy(notice = "Keluar dari ${site.label}") }
+    }
+
+    fun setDefaultFormat(v: String) { settings.defaultFormat = v; _state.update { it.copy(defaultFormat = v) } }
+    fun setDefaultQuality(v: String) { settings.defaultQuality = v; _state.update { it.copy(defaultQuality = v) } }
+    fun setWifiOnly(v: Boolean) { settings.wifiOnly = v; _state.update { it.copy(wifiOnly = v) } }
+    fun setFolderPerPlatform(v: Boolean) { settings.folderPerPlatform = v; _state.update { it.copy(folderPerPlatform = v) } }
+    fun setShareDirect(v: Boolean) { settings.shareDirect = v; _state.update { it.copy(shareDirect = v) } }
+
+    fun checkUpdate(manual: Boolean) {
+        if (_state.value.checkingUpdate) return
+        _state.update { it.copy(checkingUpdate = true) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { Updater.check(ctx) } }
+            settings.lastUpdateCheck = System.currentTimeMillis()
+            val found = result.getOrNull()
+            val show = found?.takeIf { manual || it.build != settings.skippedBuild }
+            _state.update {
+                it.copy(
+                    checkingUpdate = false, update = show,
+                    notice = if (!manual) it.notice else when {
+                        result.isFailure -> "Gagal cek pembaruan: periksa internet"
+                        found == null -> "Ambilin sudah versi terbaru (build ${it.build})"
+                        else -> null
+                    },
+                )
+            }
+        }
+    }
+
+    fun skipUpdate() {
+        _state.value.update?.let { settings.skippedBuild = it.build }
+        _state.update { it.copy(update = null) }
     }
 
     companion object {

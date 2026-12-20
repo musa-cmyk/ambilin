@@ -34,6 +34,8 @@ data class DownloadTask(
     /** Text for the caption file: title, uploader, source link and description. */
     val caption: String? = null,
     val extraCount: Int = 0,
+    /** Known when the link was checked first; null for links queued straight away. */
+    val kind: MediaKind? = null,
 ) {
     val active get() = status == TaskStatus.QUEUED || status == TaskStatus.RUNNING
     val label get() = when (fmt) {
@@ -55,6 +57,7 @@ data class DownloadTask(
 object DownloadQueue {
     private lateinit var app: Context
     private lateinit var store: History
+    private lateinit var prefs: Prefs
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val cancelled: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -69,18 +72,20 @@ object DownloadQueue {
         if (::app.isInitialized) return
         app = context.applicationContext
         store = History(app)
+        prefs = Prefs(app)
+        Web.loadCookies(app)
         _history.value = store.load()
         scope.launch { runLoop() }
     }
 
     fun add(
         url: String, title: String, platform: Platform, thumbnail: String?, fmt: Fmt, quality: String,
-        extras: Extras = Extras(), caption: String? = null,
+        extras: Extras = Extras(), caption: String? = null, kind: MediaKind? = null,
     ): DownloadTask {
         val task = DownloadTask(
             id = UUID.randomUUID().toString().take(12),
             url = url, title = title, platform = platform, thumbnail = thumbnail, fmt = fmt, quality = quality,
-            extras = extras, caption = caption,
+            extras = extras, caption = caption, kind = kind,
         )
         _tasks.update { it + task }
         DownloadService.start(app)
@@ -153,6 +158,11 @@ object DownloadQueue {
             if (id !in cancelled) update(id) { it.copy(progress = p, stage = stage) }
         }
         try {
+            while (prefs.wifiOnly && Prefs.onMeteredNetwork(app)) {
+                if (id in cancelled) throw CancellationException()
+                update(id) { it.copy(stage = "Menunggu Wi-Fi (atur di Pengaturan)", progress = null) }
+                Thread.sleep(4000)
+            }
             Engine.init(app)
             var title = t.title
             var caption = t.caption
@@ -173,14 +183,24 @@ object DownloadQueue {
                 }
                 Engine.finishedFiles(workDir)
             } else {
-                if (title.isBlank()) {
+                var kind = t.kind
+                if (title.isBlank() || kind == null) {
                     progress(null, "Membaca link...")
                     val info = Engine.info(app, t.url)
                     title = info.title
+                    kind = info.kind
                     caption = captionText(info.title, info.uploader, t.url, info.description)
-                    update(id) { it.copy(title = info.title, thumbnail = info.thumbnail) }
+                    update(id) { it.copy(title = info.title, thumbnail = info.thumbnail ?: it.thumbnail, kind = info.kind) }
                 }
-                Engine.download(app, listOf(t.url), t.fmt, t.quality, workDir, id, extras = t.extras, onProgress = progress)
+                if (kind == MediaKind.IMAGE) {
+                    if (t.fmt == Fmt.MP3 || t.fmt == Fmt.M4A) throw EngineException("Postingan ini berisi foto, bukan audio.")
+                    progress(null, "Membaca foto...")
+                    val post = Photos.fetch(t.url) ?: throw EngineException("Foto di link ini tidak bisa dibaca. Coba login dulu di Pengaturan.")
+                    if (caption == null) caption = captionText(post.title, post.uploader, t.url, post.text)
+                    Web.downloadImages(post.images, workDir, Engine.safeName(title), Photos.headersFor(t.url), { id in cancelled }, progress)
+                } else {
+                    Engine.download(app, listOf(t.url), t.fmt, t.quality, workDir, id, extras = t.extras, onProgress = progress)
+                }
             }
             if (id in cancelled) throw CancellationException()
             update(id) { it.copy(progress = null, stage = "Menyimpan ke folder Download...") }
@@ -188,8 +208,9 @@ object DownloadQueue {
                 File(workDir, Engine.EXTRAS_DIR).apply { mkdirs() }
                     .resolve(Engine.safeName(title) + " - sumber.txt").writeText(caption)
             }
-            val saved = OutputStore.saveResult(app, files, title, workDir)
-            val extras = Engine.extraFiles(workDir).map { OutputStore.saveFile(app, it) }
+            val sub = if (prefs.folderPerPlatform) t.platform.label else null
+            val saved = OutputStore.saveResult(app, files, title, workDir, sub)
+            val extras = Engine.extraFiles(workDir).map { OutputStore.saveFile(app, it, sub) }
             update(id) {
                 it.copy(status = TaskStatus.DONE, stage = "Selesai", progress = 100f, result = saved, extraCount = extras.size)
             }

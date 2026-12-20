@@ -118,6 +118,7 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
             if (s.tab == 1) {
                 resultsGrid(history, rs, loader, context, vm)
             } else {
+                s.update?.let { u -> full { UpdateBanner(u, vm) } }
                 full { Platforms(Platform.of(s.url)) }
                 s.clipLink?.let { link -> full { ClipBanner(link, vm) } }
                 full { InputCard(s, vm) }
@@ -403,43 +404,6 @@ private fun TaskRow(t: DownloadTask, vm: MainViewModel, context: Context) {
             }
         }
     }
-}
-
-@Composable
-private fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -> Unit, onClose: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Pengaturan", style = MaterialTheme.typography.titleLarge) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Mesin unduh", fontWeight = FontWeight.SemiBold)
-                Text("yt-dlp ${s.engineVersion}. Perbarui jika link yang biasanya bisa tiba-tiba gagal.",
-                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = vm::updateEngine, enabled = !s.updating, shape = RoundedCornerShape(12.dp)) {
-                    if (s.updating) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(if (s.updating) "Memperbarui…" else "Perbarui mesin")
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text("Login (Instagram/Facebook/X)", fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Untuk konten yang butuh login, impor file cookies.txt dari browser laptop " +
-                        "(ekstensi \"Get cookies.txt LOCALLY\"). Isinya setara akses akun: jangan dibagikan.",
-                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onImportCookies, shape = RoundedCornerShape(12.dp)) {
-                        Text(if (s.hasCookies) "Ganti cookies.txt" else "Impor cookies.txt")
-                    }
-                    if (s.hasCookies) TextButton(onClick = vm::removeCookies) { Text("Hapus") }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Tutup") } },
-        containerColor = MaterialTheme.colorScheme.surface,
-    )
 }
 
 private fun duration(sec: Long): String {

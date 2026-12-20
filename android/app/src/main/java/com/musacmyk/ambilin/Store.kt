@@ -45,7 +45,7 @@ object OutputStore {
     }
 
     /** One file is saved as is; several (carousel, playlist) are packed into one ZIP. */
-    fun saveResult(context: Context, files: List<File>, title: String, workDir: File): SavedFile {
+    fun saveResult(context: Context, files: List<File>, title: String, workDir: File, sub: String? = null): SavedFile {
         val source = if (files.size == 1) files.first() else {
             val safe = title.replace(Regex("[\\\\/:*?\"<>|]+"), "_").take(80).trim().ifBlank { "unduhan" }
             val zip = File(workDir, "$safe.zip")
@@ -59,21 +59,23 @@ object OutputStore {
             }
             zip
         }
-        return saveFile(context, source)
+        return saveFile(context, source, sub)
     }
 
-    fun saveFile(context: Context, source: File): SavedFile {
+    /** [sub] is an optional folder inside Download/Ambilin, e.g. "TikTok". */
+    fun saveFile(context: Context, source: File, sub: String? = null): SavedFile {
         val mime = mimeOf(source.name)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) saveMediaStore(context, source, mime)
-        else saveLegacy(context, source, mime)
+        val folder = if (sub.isNullOrBlank()) FOLDER else "$FOLDER/$sub"
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) saveMediaStore(context, source, mime, folder)
+        else saveLegacy(context, source, mime, folder)
     }
 
-    private fun saveMediaStore(context: Context, source: File, mime: String): SavedFile {
+    private fun saveMediaStore(context: Context, source: File, mime: String, folder: String): SavedFile {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, source.name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + folder)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -94,10 +96,10 @@ object OutputStore {
     }
 
     @Suppress("DEPRECATION")
-    private fun saveLegacy(context: Context, source: File, mime: String): SavedFile {
-        val publicDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), FOLDER)
+    private fun saveLegacy(context: Context, source: File, mime: String, folder: String): SavedFile {
+        val publicDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), folder)
         val dir = if (publicDir.exists() || publicDir.mkdirs()) publicDir
-        else File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), FOLDER).apply { mkdirs() }
+        else File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), folder).apply { mkdirs() }
         var target = File(dir, source.name)
         var i = 2
         while (target.exists()) {

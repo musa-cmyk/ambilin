@@ -1,8 +1,6 @@
 package com.musacmyk.ambilin
 
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Threads isn't supported by yt-dlp, so Ambilin reads public posts itself:
@@ -33,8 +31,7 @@ object Threads {
         )
     }
 
-    const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-    val headers = mapOf("User-Agent" to UA, "Referer" to "https://www.threads.com/")
+    val headers = mapOf("User-Agent" to Web.UA, "Referer" to "https://www.threads.com/")
 
     private val POST_URL = Regex("threads\\.(?:net|com)/@([^/?#]+)/post/([A-Za-z0-9_-]+)", RegexOption.IGNORE_CASE)
     private val VIDEO_TAG = Regex("<video[^>]*?\\ssrc=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
@@ -92,38 +89,12 @@ object Threads {
     private fun isPostMedia(src: String) =
         (src.contains("cdninstagram") || src.contains("fbcdn")) && !src.contains("t51.2885-19") && !src.contains("s150x150")
 
-    /** Saves photos straight from the CDN. */
     fun downloadImages(
-        urls: List<String>,
-        workDir: File,
-        base: String,
-        isCancelled: () -> Boolean,
-        onProgress: (Float?, String) -> Unit,
-    ): List<File> {
-        workDir.mkdirs()
-        urls.forEachIndexed { i, src ->
-            if (isCancelled()) throw java.util.concurrent.CancellationException()
-            val ext = Regex("\\.(jpe?g|png|webp|heic)(\\?|$)", RegexOption.IGNORE_CASE).find(src)?.groupValues?.get(1) ?: "jpg"
-            val name = if (urls.size == 1) "$base.$ext" else base + " " + "%02d".format(i + 1) + "." + ext
-            onProgress(i * 100f / urls.size, if (urls.size == 1) "Mengunduh foto..." else "Mengunduh foto ${i + 1} dari ${urls.size}...")
-            val conn = open(src)
-            conn.inputStream.use { input -> File(workDir, name).outputStream().use { input.copyTo(it, 64 * 1024) } }
-        }
-        return Engine.finishedFiles(workDir)
-    }
+        urls: List<String>, workDir: File, base: String,
+        isCancelled: () -> Boolean, onProgress: (Float?, String) -> Unit,
+    ): List<File> = Web.downloadImages(urls, workDir, base, headers, isCancelled, onProgress)
 
-    private fun open(url: String): HttpURLConnection {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 20_000
-        conn.readTimeout = 30_000
-        conn.instanceFollowRedirects = true
-        for ((k, v) in headers) conn.setRequestProperty(k, v)
-        conn.setRequestProperty("Accept-Language", "id-ID,id;q=0.9,en;q=0.8")
-        if (conn.responseCode !in 200..299) throw EngineException("Server Threads menolak permintaan (${conn.responseCode}).")
-        return conn
-    }
-
-    private fun get(url: String): String = open(url).inputStream.bufferedReader().use { it.readText() }
+    private fun get(url: String): String = Web.get(url, headers)
 
     private fun unescape(s: String) = s.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
         .replace("&lt;", "<").replace("&gt;", ">")

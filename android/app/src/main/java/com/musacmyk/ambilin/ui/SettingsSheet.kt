@@ -1,0 +1,167 @@
+package com.musacmyk.ambilin.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.musacmyk.ambilin.AppUpdate
+import com.musacmyk.ambilin.LoginActivity
+import com.musacmyk.ambilin.Logins
+import com.musacmyk.ambilin.MainViewModel
+import com.musacmyk.ambilin.UiState
+
+@Composable
+internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.refreshLogins() }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Pengaturan", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Section("Akun")
+                Note("Untuk konten yang hanya bisa dilihat setelah login. Anda masuk di halaman resmi platformnya; Ambilin tidak menyimpan kata sandi.")
+                Logins.Site.entries.forEach { site ->
+                    val on = s.logins[site] == true
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f)) {
+                            Text(site.label, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(if (on) "Sudah login" else "Belum login", fontSize = 12.sp,
+                                color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (on) {
+                            TextButton(onClick = { vm.logout(site) }) { Text("Keluar") }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    login.launch(Intent(context, LoginActivity::class.java).putExtra(LoginActivity.EXTRA_SITE, site.name))
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                            ) { Text("Masuk") }
+                        }
+                    }
+                }
+
+                Divider()
+                Section("Bawaan unduhan")
+                Text("Format bawaan", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                ChoiceGroup(
+                    listOf(
+                        Choice("terakhir", "Ikuti terakhir", ""),
+                        Choice("MP4", "Video MP4", ""),
+                        Choice("MP3", "Audio MP3", ""),
+                        Choice("M4A", "Audio M4A", ""),
+                    ),
+                    s.defaultFormat, vm::setDefaultFormat,
+                )
+                if (s.defaultFormat == "MP4") {
+                    Spacer(Modifier.size(4.dp))
+                    Text("Kualitas video bawaan", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    ChoiceGroup(
+                        listOf("best" to "Terbaik", "1080" to "1080p", "720" to "720p", "480" to "480p", "360" to "360p")
+                            .map { (v, l) -> Choice(v, l, "") },
+                        s.defaultQuality, vm::setDefaultQuality,
+                    )
+                }
+                SwitchRow("Bagikan → langsung unduh", "Link yang dibagikan ke Ambilin langsung masuk antrean dengan format bawaan",
+                    s.shareDirect, vm::setShareDirect)
+                SwitchRow("Unduh hanya lewat Wi-Fi", "Saat pakai data seluler, antrean menunggu sampai tersambung Wi-Fi",
+                    s.wifiOnly, vm::setWifiOnly)
+                SwitchRow("Folder per platform", "Simpan ke Download/Ambilin/TikTok, …/YouTube, dan seterusnya",
+                    s.folderPerPlatform, vm::setFolderPerPlatform)
+
+                Divider()
+                Section("Mesin & aplikasi")
+                Note("Ambilin build ${s.build} · yt-dlp ${s.engineVersion}")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BusyButton(s.updating, "Perbarui mesin", "Memperbarui…", vm::updateEngine)
+                    BusyButton(s.checkingUpdate, "Cek versi aplikasi", "Memeriksa…") { vm.checkUpdate(manual = true) }
+                }
+
+                Divider()
+                Section("Lanjutan")
+                Note("Cara lain untuk login: impor cookies.txt dari browser laptop (ekstensi \"Get cookies.txt LOCALLY\"). Isinya setara akses akun: jangan dibagikan.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onImportCookies, shape = RoundedCornerShape(10.dp)) { Text("Impor cookies.txt") }
+                    if (s.hasCookies) TextButton(onClick = vm::removeCookies) { Text("Hapus semua login") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Tutup") } },
+        containerColor = MaterialTheme.colorScheme.surface,
+    )
+}
+
+@Composable
+private fun Section(text: String) = Label(text, top = 6)
+
+@Composable
+private fun Note(text: String) =
+    Text(text, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun Divider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(top = 8.dp))
+
+@Composable
+private fun BusyButton(busy: Boolean, label: String, busyLabel: String, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, enabled = !busy, shape = RoundedCornerShape(10.dp)) {
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(if (busy) busyLabel else label, fontSize = 13.sp)
+    }
+}
+
+@Composable
+internal fun UpdateBanner(u: AppUpdate, vm: MainViewModel) {
+    val context = LocalContext.current
+    Panel(tint = MaterialTheme.colorScheme.primaryContainer, padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+        Text("Versi baru Ambilin tersedia (build ${u.build})", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Note("Unduh APK-nya, lalu buka untuk memasang. Riwayat dan login tetap aman.")
+        Spacer(Modifier.size(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { openLink(context, u.url) }, shape = RoundedCornerShape(10.dp)) { Text("Unduh pembaruan") }
+            TextButton(onClick = { openLink(context, u.page) }) { Text("Lihat isi") }
+            TextButton(onClick = vm::skipUpdate) { Text("Nanti") }
+        }
+    }
+}
+
+private fun openLink(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}

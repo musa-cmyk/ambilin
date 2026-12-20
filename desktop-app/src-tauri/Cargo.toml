@@ -17,3 +17,5 @@ tauri-build = { version = "2", features = [] }
 ambilin-core = { path = "../core" }
 tauri = { version = "2", features = [] }
 serde_json = "1"
+tauri-plugin-notification = "2"
+tauri-plugin-clipboard-manager = "2"

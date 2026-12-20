@@ -3,5 +3,9 @@
   "identifier": "default",
   "description": "Jendela utama Ambilin",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "notification:default",
+    "clipboard-manager:allow-read-text"
+  ]
 }

@@ -40,6 +40,39 @@ pub struct Tools {
     pub cache_dir: PathBuf,
 }
 
+/// Optional extras for one download.
+#[derive(Clone, Default, Debug)]
+pub struct Extras {
+    /// Only this part of the video, in seconds (end None = to the end).
+    pub start: Option<f64>,
+    pub end: Option<f64>,
+    /// Subtitles (Indonesian/English when available): "" none, "file" as .srt next to the video, "embed" inside it.
+    pub subs: String,
+}
+
+impl Extras {
+    pub fn is_cut(&self) -> bool {
+        self.start.is_some() || self.end.is_some()
+    }
+}
+
+/// "1:30", "01:02:03", "90" or "1.30" → seconds.
+pub fn parse_time(t: &str) -> Option<f64> {
+    let t = t.trim().replace('.', ":");
+    if t.is_empty() {
+        return None;
+    }
+    let mut total = 0.0;
+    for part in t.split(':') {
+        let v: f64 = part.trim().parse().ok()?;
+        if v < 0.0 {
+            return None;
+        }
+        total = total * 60.0 + v;
+    }
+    Some(total)
+}
+
 /// What the UI needs while a download runs.
 pub trait Progress: Send + Sync {
     fn update(&self, percent: Option<f64>, stage: &str, speed: Option<f64>, eta: Option<f64>, done: u64, total: u64);
@@ -228,13 +261,14 @@ impl Tools {
     // ------------------------------------------------------------------ unduh
     /// Runs the download into `work` and returns the finished files.
     #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)]
     pub fn download(
-        &self, url: &str, fmt: &str, quality: &str, engine: &str, cookies_browser: &str, work: &Path, p: &dyn Progress,
+        &self, url: &str, fmt: &str, quality: &str, engine: &str, cookies_browser: &str, x: &Extras, work: &Path, p: &dyn Progress,
     ) -> Result<(Vec<PathBuf>, Option<String>), String> {
-        match self.download_once(url, fmt, quality, engine, cookies_browser, work, p) {
+        match self.download_once(url, fmt, quality, engine, cookies_browser, x, work, p) {
             Err(e) if !cookies_browser.is_empty() && cookie_trouble(&e) && !p.cancelled() => {
                 p.update(None, "Login browser tidak terbaca, mencoba tanpa login...", None, None, 0, 0);
-                self.download_once(url, fmt, quality, engine, "", work, p)
+                self.download_once(url, fmt, quality, engine, "", x, work, p)
             }
             r => r,
         }
@@ -242,7 +276,7 @@ impl Tools {
 
     #[allow(clippy::too_many_arguments)]
     fn download_once(
-        &self, url: &str, fmt: &str, quality: &str, engine: &str, cookies_browser: &str, work: &Path, p: &dyn Progress,
+        &self, url: &str, fmt: &str, quality: &str, engine: &str, cookies_browser: &str, x: &Extras, work: &Path, p: &dyn Progress,
     ) -> Result<(Vec<PathBuf>, Option<String>), String> {
         std::fs::create_dir_all(work).map_err(|e| e.to_string())?;
         let mut title = None;
@@ -281,6 +315,7 @@ impl Tools {
             _ => {
                 let mut args = self.common(url, cookies_browser);
                 args.extend(format_args(fmt, quality));
+                args.extend(extra_args(fmt, x));
                 args.extend(output_args(work, "%(title).80B%(playlist_index& - {}|)s.%(ext)s"));
                 args.extend(["--playlist-end".into(), "100".into(), "--".into(), url.into()]);
                 self.run(&self.ytdlp, &args, p, parse_progress)?;
@@ -396,6 +431,26 @@ fn output_args(work: &Path, template: &str) -> Vec<String> {
 }
 
 /// Format and quality choices → yt-dlp options (same choices as the Android app).
+/// yt-dlp options for a cut and for subtitles.
+pub fn extra_args(fmt: &str, x: &Extras) -> Vec<String> {
+    let mut a = vec![];
+    if x.is_cut() {
+        let start = x.start.unwrap_or(0.0);
+        let end = x.end.map(|e| format!("{e}")).unwrap_or_else(|| "inf".into());
+        a.extend(["--download-sections".into(), format!("*{start}-{end}")]);
+    }
+    let video = fmt == "mp4" || fmt == "asli";
+    if video && (x.subs == "file" || x.subs == "embed") {
+        a.extend(
+            ["--write-subs", "--write-auto-subs", "--sub-langs", "id,en", "--convert-subs", "srt"].map(String::from),
+        );
+        if x.subs == "embed" {
+            a.push("--embed-subs".into());
+        }
+    }
+    a
+}
+
 pub fn format_args(fmt: &str, quality: &str) -> Vec<String> {
     let res = if quality == "best" || quality.parse::<u64>().is_err() { "res".to_string() } else { format!("res:{quality}") };
     let v: Vec<&str> = match fmt {
@@ -541,7 +596,24 @@ pub fn summarize(info: &Value, url: &str) -> Value {
         "kind": if has_video { "video" } else if has_audio { "audio" } else { "image" },
         "engine": "yt-dlp",
         "sizes": if entries.is_empty() { estimate_sizes(info, duration) } else { json!({}) },
+        "sub_langs": sub_langs(info),
     })
+}
+
+/// Which of Indonesian/English subtitles exist ("auto" = automatic captions).
+fn sub_langs(info: &Value) -> Value {
+    let has = |key: &str, lang: &str| {
+        info[key].as_object().map(|m| m.keys().any(|k| k == lang || k.starts_with(&format!("{lang}-")))).unwrap_or(false)
+    };
+    let mut out = vec![];
+    for (lang, name) in [("id", "Indonesia"), ("en", "Inggris")] {
+        if has("subtitles", lang) {
+            out.push(json!({"lang": lang, "name": name, "auto": false}));
+        } else if has("automatic_captions", lang) {
+            out.push(json!({"lang": lang, "name": name, "auto": true}));
+        }
+    }
+    Value::Array(out)
 }
 
 fn size_of(f: &Value, duration: Option<f64>) -> u64 {
@@ -633,6 +705,23 @@ pub fn estimate_sizes(info: &Value, duration: Option<f64>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn extras() {
+        assert_eq!(parse_time("1:30"), Some(90.0));
+        assert_eq!(parse_time("01:02:03"), Some(3723.0));
+        assert_eq!(parse_time("2.15"), Some(135.0));
+        assert_eq!(parse_time("abc"), None);
+        let x = Extras { start: Some(90.0), end: None, subs: "embed".into() };
+        let a = extra_args("mp4", &x);
+        assert_eq!(a[0..2], ["--download-sections".to_string(), "*90-inf".to_string()]);
+        assert!(a.contains(&"--embed-subs".to_string()));
+        assert!(!extra_args("mp3", &x).contains(&"--write-subs".to_string()));
+        let info = json!({"subtitles": {"en-US": []}, "automatic_captions": {"id": [], "en": []}});
+        let l = sub_langs(&info);
+        assert_eq!(l[0]["lang"], "id");
+        assert_eq!(l[0]["auto"], true);
+        assert_eq!(l[1]["auto"], false);
+    }
     #[test]
     fn sizes() {
         let info = json!({"duration": 100.0, "formats": [

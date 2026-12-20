@@ -1,7 +1,7 @@
 //! One entry point for the screen: `App::api(path, body)` answers the same routes the old
 //! Flask server had, so the existing HTML/JS works with almost no changes and no localhost.
 use crate::diag::Diag;
-use crate::engine::{Progress, Tools};
+use crate::engine::{parse_time, Extras, Progress, Tools};
 use crate::standar::Standar;
 use crate::store::{JsonFile, Store};
 use crate::util::{self, clean_error, detect_platform};
@@ -12,7 +12,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 pub struct App {
     pub tools: Tools,
@@ -24,6 +24,11 @@ pub struct App {
     /// QR image shipped with the app (shown and saved from the support screen).
     pub qr_file: Option<PathBuf>,
     jobs: Mutex<HashMap<String, Arc<Job>>>,
+    /// Job ids in the order they were added (the queue shown on screen).
+    order: Mutex<Vec<String>>,
+    /// Downloads run one at a time, first come first served: (next ticket, ticket being served).
+    turn: Mutex<(u64, u64)>,
+    turn_cv: Condvar,
     ytdlp_version: Mutex<Option<String>>,
     counter: AtomicU64,
 }
@@ -81,6 +86,9 @@ impl App {
             version,
             qr_file: qr_file.filter(|p| p.exists()),
             jobs: Mutex::new(HashMap::new()),
+            order: Mutex::new(Vec::new()),
+            turn: Mutex::new((0, 0)),
+            turn_cv: Condvar::new(),
             ytdlp_version: Mutex::new(None),
             counter: AtomicU64::new(0),
         })
@@ -141,6 +149,9 @@ impl App {
                         if !d.is_empty() {
                             m.insert("download_dir".into(), json!(d));
                         }
+                        if let Some(a) = body["auto_clip"].as_bool() {
+                            m.insert("auto_clip".into(), json!(a));
+                        }
                         if let Some(c) = body["cookies_browser"].as_str() {
                             if ["", "firefox", "edge", "chrome", "brave", "opera"].contains(&c) {
                                 m.insert("cookies_browser".into(), json!(c));
@@ -171,6 +182,52 @@ impl App {
                 })
             }
             ["api", "download"] => self.start_download(body),
+            ["api", "download-many"] => {
+                let urls: Vec<String> = body["urls"].as_array().map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect()).unwrap_or_default();
+                let mut seen = std::collections::HashSet::new();
+                let mut ids = vec![];
+                for u in urls.iter().map(|u| u.trim()).filter(|u| u.starts_with("http")) {
+                    if !seen.insert(u.to_string()) {
+                        continue;
+                    }
+                    let mut b = body.clone();
+                    b["url"] = json!(u);
+                    b["engine"] = json!("auto");
+                    b["title"] = json!(u);
+                    if let Ok(r) = self.start_download(&b) {
+                        ids.push(r["job_id"].clone());
+                    }
+                }
+                if ids.is_empty() {
+                    return Err("Tidak ada link yang valid. Tulis satu link per baris.".into());
+                }
+                Ok(json!({"job_ids": ids}))
+            }
+            ["api", "jobs"] => {
+                let order = self.order.lock().unwrap().clone();
+                let jobs = self.jobs.lock().unwrap();
+                let mut waiting = 0;
+                let list: Vec<Value> = order
+                    .iter()
+                    .filter_map(|id| jobs.get(id))
+                    .map(|j| {
+                        let mut v = j.state.lock().unwrap().clone();
+                        if v["status"] == "queued" {
+                            waiting += 1;
+                            v["position"] = json!(waiting);
+                        }
+                        v
+                    })
+                    .collect();
+                Ok(Value::Array(list))
+            }
+            ["api", "jobs", "clear"] => {
+                let jobs = self.jobs.lock().unwrap();
+                self.order.lock().unwrap().retain(|id| {
+                    jobs.get(id).map(|j| !["done", "error", "cancelled"].contains(&j.state.lock().unwrap()["status"].as_str().unwrap_or(""))).unwrap_or(false)
+                });
+                Ok(json!({"ok": true}))
+            }
             ["api", "job", id] => {
                 let jobs = self.jobs.lock().unwrap();
                 jobs.get(*id).map(|j| j.state.lock().unwrap().clone()).ok_or_else(|| "Tugas tidak ditemukan".into())
@@ -178,7 +235,14 @@ impl App {
             ["api", "cancel", id] => {
                 if let Some(j) = self.jobs.lock().unwrap().get(*id) {
                     j.cancel.store(true, Ordering::SeqCst);
-                    j.set(|s| s["stage"] = json!("Membatalkan..."));
+                    j.set(|s| {
+                        if s["status"] == "queued" {
+                            s["status"] = json!("cancelled");
+                            s["stage"] = json!("Dibatalkan");
+                        } else {
+                            s["stage"] = json!("Membatalkan...");
+                        }
+                    });
                     if let Some(c) = j.child.lock().unwrap().as_ref() {
                         let _ = c.lock().unwrap().kill();
                     }
@@ -294,26 +358,103 @@ impl App {
         }
         let title = body["title"].as_str().filter(|t| !t.is_empty()).unwrap_or("Unduhan").to_string();
         let pname = detect_platform(&url).1.to_string();
+        let time = |k: &str| -> Result<Option<f64>, String> {
+            let t = arg(body, k);
+            if t.trim().is_empty() {
+                return Ok(None);
+            }
+            parse_time(t).map(Some).ok_or_else(|| format!("Waktu \"{t}\" tidak dikenali. Tulis seperti 1:30 atau 01:02:03."))
+        };
+        let extras = Extras {
+            start: time("start")?,
+            end: time("end")?,
+            subs: match arg(body, "subs") {
+                s @ ("file" | "embed") => s.to_string(),
+                _ => String::new(),
+            },
+        };
+        if let (Some(a), Some(b)) = (extras.start, extras.end) {
+            if b <= a {
+                return Err("Waktu selesai harus setelah waktu mulai.".into());
+            }
+        }
         let id = format!("{:x}{:x}", util::now() as u64, self.counter.fetch_add(1, Ordering::SeqCst));
         let job = Arc::new(Job {
             id: id.clone(),
-            state: Mutex::new(json!({"id": id, "status": "queued", "stage": "Menyiapkan...", "progress": 0, "title": title, "platform": pname})),
+            state: Mutex::new(json!({
+                "id": id, "status": "queued", "stage": "Menunggu giliran...", "progress": 0, "title": title, "platform": pname,
+                "format": fmt, "quality": quality, "url": url,
+                "cut": extras.is_cut(), "subs": extras.subs,
+            })),
             cancel: AtomicBool::new(false),
             child: Mutex::new(None),
         });
         self.jobs.lock().unwrap().insert(id.clone(), job.clone());
+        self.order.lock().unwrap().push(id.clone());
+        let ticket = {
+            let mut t = self.turn.lock().unwrap();
+            t.0 += 1;
+            t.0 - 1
+        };
         let me = self.clone();
-        std::thread::spawn(move || me.run_job(&job, &url, &fmt, &quality, &engine, &title, &pname));
+        std::thread::spawn(move || {
+            // Wait for our turn: one download at a time keeps the connection and the disk fast.
+            {
+                let mut t = me.turn.lock().unwrap();
+                while t.1 != ticket {
+                    t = me.turn_cv.wait(t).unwrap();
+                }
+            }
+            if !job.cancelled() {
+                me.run_job(&job, &url, &fmt, &quality, &engine, &title, &pname, &extras);
+            }
+            let mut t = me.turn.lock().unwrap();
+            t.1 += 1;
+            me.turn_cv.notify_all();
+        });
         Ok(json!({"job_id": id}))
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn run_job(&self, job: &Arc<Job>, url: &str, fmt: &str, quality: &str, engine: &str, title: &str, pname: &str) {
+    fn run_job(&self, job: &Arc<Job>, url: &str, fmt: &str, quality: &str, engine: &str, title: &str, pname: &str, x: &Extras) {
         let work = self.tmp_dir.join(&job.id);
         let cookies = self.store.settings()["cookies_browser"].as_str().unwrap_or("").to_string();
+        let mut engine = engine.to_string();
+        let mut title = title.to_string();
+        let mut fmt = fmt.to_string();
+        // Links added in bulk are checked here, when their turn comes.
+        if engine == "auto" {
+            job.set(|s| s["stage"] = json!("Memeriksa link..."));
+            match self.tools.info(url, &cookies) {
+                Ok((info, _)) => {
+                    engine = info["engine"].as_str().unwrap_or("yt-dlp").to_string();
+                    title = info["title"].as_str().unwrap_or(&title).to_string();
+                    if info["kind"] == "image" {
+                        fmt = "asli".into();
+                    }
+                    let t = title.clone();
+                    let f = fmt.clone();
+                    job.set(|s| {
+                        s["title"] = json!(t);
+                        s["format"] = json!(f);
+                    });
+                }
+                Err(e) => {
+                    self.diag.log("CEK", &format!("{pname} · {url} → {}", e.trim()));
+                    let msg = clean_error(&e);
+                    job.set(|s| {
+                        s["status"] = json!("error");
+                        s["stage"] = json!("Gagal");
+                        s["error"] = json!(msg);
+                    });
+                    return;
+                }
+            }
+        }
+        let (fmt, title) = (fmt.as_str(), title.as_str());
         let result = self
             .tools
-            .download(url, fmt, quality, engine, &cookies, &work, job.as_ref())
+            .download(url, fmt, quality, &engine, &cookies, x, &work, job.as_ref())
             .and_then(|(files, t)| self.finish(job, files, t.as_deref().unwrap_or(title), pname, fmt));
         if let Err(e) = result {
             if job.cancelled() {
@@ -336,7 +477,30 @@ impl App {
 
     fn finish(&self, job: &Arc<Job>, files: Vec<PathBuf>, title: &str, pname: &str, fmt: &str) -> Result<(), String> {
         let dest_dir = self.store.download_dir();
-        let final_path = if files.len() == 1 {
+        let is_sub = |f: &PathBuf| {
+            let e = f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+            ["srt", "vtt", "ass"].contains(&e.as_str())
+        };
+        let (mut subs, media): (Vec<PathBuf>, Vec<PathBuf>) = files.iter().cloned().partition(|f| is_sub(f));
+        let embedded = job.state.lock().unwrap()["subs"] == "embed";
+        if embedded && media.len() == 1 {
+            subs.clear(); // already inside the video
+        }
+        let files: Vec<PathBuf> = if embedded && media.len() == 1 { media.clone() } else { files };
+        let final_path = if media.len() == 1 && !subs.is_empty() {
+            // Video + subtitle files: keep them side by side with matching names (players load them automatically).
+            let name = media[0].file_name().unwrap().to_string_lossy().to_string();
+            let target = util::unique_path(&dest_dir, &name);
+            move_file(&media[0], &target)?;
+            let stem = target.file_stem().unwrap().to_string_lossy().to_string();
+            let media_stem = media[0].file_stem().unwrap().to_string_lossy().to_string();
+            for sub in &subs {
+                let sname = sub.file_name().unwrap().to_string_lossy().to_string();
+                let rest = sname.strip_prefix(&media_stem).unwrap_or(&sname).trim_start_matches('.').to_string();
+                let _ = move_file(sub, &util::unique_path(&dest_dir, &format!("{stem}.{rest}")));
+            }
+            target
+        } else if files.len() == 1 {
             let name = files[0].file_name().unwrap().to_string_lossy().to_string();
             let target = util::unique_path(&dest_dir, &name);
             move_file(&files[0], &target)?;
@@ -357,7 +521,8 @@ impl App {
             s["file"] = json!(file);
             s["filename"] = json!(filename);
             s["size"] = json!(size);
-            s["files"] = json!(files.len());
+            s["files"] = json!(files.len() - subs.len());
+            s["subs_files"] = json!(subs.len());
         });
         self.store.add_history(json!({
             "id": job.id, "title": title, "platform": pname, "format": fmt, "file": file,

@@ -1,0 +1,19 @@
+[package]
+name = "ambilin"
+description = "Ambilin: unduh video, audio, dan foto dari sosmed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+name = "ambilin_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+ambilin-core = { path = "../core" }
+tauri = { version = "2", features = [] }
+serde_json = "1"

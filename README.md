@@ -10,8 +10,8 @@ Ambilin tersedia dalam dua versi:
 
 | | 📱 HP Android | 💻 Laptop Windows |
 |---|---|---|
-| Folder | [`android/`](android) | [`desktop/`](desktop) |
-| Cara pasang | Unduh APK dari [Releases](../../releases/latest) | Unduh **`Ambilin-Laptop-Setup-….exe`** dari [Releases](../../releases/latest), jalankan (tanpa Python, tanpa admin) |
+| Folder | [`android/`](android) | [`desktop-app/`](desktop-app) |
+| Cara pasang | Unduh APK dari [Releases](../../releases/latest) | Unduh **`Ambilin-Laptop-Setup-….exe`** dari [Releases](../../releases/latest), jalankan (±27 MB, tanpa admin) |
 | Format | MP4, MP3, M4A, Asli, foto | MP4, WEBM, MP3, M4A, Asli, foto |
 | Kualitas | Video Terbaik–144p, MP3 320/192/128 kbps, **dengan perkiraan ukuran** | Video Terbaik/4K–144p, MP3 320/192/128 kbps |
 | Bagikan → Ambilin | ✅ (bisa langsung masuk antrean) | — |
@@ -44,23 +44,27 @@ Semua hasil tersimpan di **Download/Ambilin**.
 1. Unduh **`Ambilin-Laptop-Setup-….exe`** dari [Releases terbaru](../../releases/latest).
 2. Jalankan installer-nya. Kalau muncul peringatan *Windows melindungi PC Anda*, klik **Info selengkapnya → Tetap jalankan**
    (muncul karena installer belum bersertifikat berbayar).
-3. Buka **Ambilin** dari Start Menu. Browser terbuka otomatis; jendela hitam kecil adalah mesinnya, jadi tutup jendela itu untuk keluar.
+3. Buka **Ambilin** dari Start Menu. Ambilin terbuka di jendelanya sendiri seperti aplikasi biasa, tanpa browser dan tanpa jendela hitam.
 
-Tidak perlu Python dan tidak perlu hak admin. Ambilin terpasang di `%LOCALAPPDATA%\Programs\Ambilin`,
-dan mesin unduhnya memperbarui diri otomatis. Untuk versi baru, cukup jalankan installer berikutnya;
-pengaturan, riwayat, dan login tetap tersimpan.
+Installer sekitar 27 MB; setelah terpasang sekitar 35 MB. Tidak perlu hak admin. Ambilin terpasang di `%LOCALAPPDATA%\Ambilin`,
+dan mesin unduhnya (yt-dlp) memperbarui diri otomatis. Untuk versi baru, cukup jalankan installer berikutnya.
+Hasil unduhan tersimpan di folder **Unduhan\Ambilin**.
 
-Alternatif tanpa installer: `Ambilin-Laptop-Portabel-….zip` + `Jalankan.bat` (perlu Python 3.10+). Lihat [`desktop/README.md`](desktop/README.md).
+> Pernah memasang versi lama (v1.0.18 ke bawah, berbasis Python)? Versi baru terpasang terpisah.
+> Hapus yang lama lewat **Pengaturan Windows → Aplikasi → Ambilin → Copot pemasangan** supaya hemat ±250 MB.
+
+Laptop memerlukan Microsoft Edge WebView2, yang sudah ada di Windows 10/11 terbaru; kalau belum ada, installer mengunduhnya sendiri.
 
 ## Cara kerja
 
-- Mesin unduhnya [yt-dlp](https://github.com/yt-dlp/yt-dlp). Versi laptop memakai juga [gallery-dl](https://github.com/mikf/gallery-dl) untuk foto.
+- Mesin unduhnya [yt-dlp](https://github.com/yt-dlp/yt-dlp). Untuk sebagian foto, versi laptop mengunduh [gallery-dl](https://github.com/mikf/gallery-dl) saat pertama dibutuhkan.
+- Versi laptop dibuat dengan [Tauri](https://tauri.app) (Rust). Isinya hanya yt-dlp resmi, FFmpeg ramping (±5 MB, hanya bagian yang dipakai Ambilin), dan QuickJS untuk YouTube. Karena itu ukurannya kecil.
 - Versi HP memakai [youtubedl-android](https://github.com/yausername/youtubedl-android), yang membawa Python, yt-dlp, dan FFmpeg di dalam APK. Karena itu ukuran APK-nya cukup besar.
 - yt-dlp memperbarui dirinya otomatis karena platform sosmed sering berubah. Kalau link yang biasanya bisa tiba-tiba gagal, buka **Pengaturan → Perbarui mesin**.
 
 ## Build sendiri
 
-Setiap push ke `main` memicu GitHub Actions untuk membangun APK dan ZIP laptop, lalu menerbitkannya di Releases.
+Setiap push ke `main` memicu GitHub Actions untuk membangun APK dan installer laptop, memasang installer itu di mesin Windows untuk diuji otomatis, lalu menerbitkannya di Releases.
 
 Untuk build lokal: buka folder `android/` di Android Studio, atau jalankan `cd android && ./gradlew :app:assembleRelease`.
 
@@ -79,7 +83,7 @@ Aplikasi HP dan laptop membaca dua sumber, tanpa server dan tanpa pelacakan:
 
 1. [`meta/info.json`](meta/info.json): pengumuman dan tautan donasi (dibaca dari cabang `main`).
 2. Rilis terbaru di GitHub Releases: bila versinya lebih baru, muncul **"Update tersedia vX.Y.Z"**
-   berisi catatan rilis dan tombol unduh (APK sesuai prosesor HP, atau ZIP laptop).
+   berisi catatan rilis dan tombol unduh (APK sesuai prosesor HP, atau installer laptop).
 
 Aplikasi memeriksa paling sering sekali per 6 jam (atau saat menekan **Periksa sekarang**).
 Kalau sedang offline, aplikasi diam saja dan memakai data terakhir. Update tidak pernah dipaksakan.
@@ -130,10 +134,13 @@ di [NOTICE](NOTICE): setiap salinan atau karya turunan wajib tetap menampilkan a
 |---|---|---|
 | youtubedl-android (Python, yt-dlp, FFmpeg di dalam APK) | GPL-3.0 (Python: PSF, yt-dlp: Unlicense, FFmpeg: GPL) | Ikut di APK |
 | Jetpack Compose, AndroidX, Kotlin Coroutines, Coil | Apache-2.0 | Ikut di APK |
-| Flask, Werkzeug, Jinja2, requests, urllib3, websockets, imageio-ffmpeg, deno | BSD / MIT / Apache-2.0 | Versi laptop, dipasang lewat pip di komputer pengguna |
-| certifi | MPL-2.0 | Versi laptop, lewat pip |
-| mutagen | GPL-2.0-or-later | Versi laptop, lewat pip |
-| **gallery-dl** | **GPL-2.0-only** | Versi laptop, lewat pip; dijalankan sebagai **program terpisah** (`python -m gallery_dl`). **Jangan** dimasukkan ke paket ZIP/EXE Ambilin, karena GPL-2.0-only tidak bisa digabung dengan GPL-3.0 dalam satu karya |
+| Tauri, serde, regex, ureq, zip, chrono (Rust) | MIT / Apache-2.0 | Ikut di installer laptop |
+| yt-dlp.exe (resmi) | Unlicense | Ikut di installer laptop, program terpisah |
+| FFmpeg 7.1 ramping + LAME | LGPL-2.1-or-later | Ikut di installer laptop, program terpisah, dirakit dari sumber oleh `desktop-app/scripts/build-ffmpeg.sh` |
+| QuickJS-ng | MIT | Ikut di installer laptop, program terpisah |
+| **gallery-dl** | **GPL-2.0-only** | Versi laptop **mengunduhnya dari rilis resminya** saat pertama dibutuhkan, lalu menjalankannya sebagai program terpisah. **Jangan** dimasukkan ke installer Ambilin, karena GPL-2.0-only tidak bisa digabung dengan GPL-3.0 dalam satu karya |
+
+Folder [`desktop/`](desktop) berisi versi laptop lama (Python), disimpan sebagai arsip dan tidak dirilis lagi.
 
 ## Etika
 

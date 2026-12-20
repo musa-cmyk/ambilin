@@ -242,9 +242,9 @@
   </select>
   <div class="hint">YouTube, TikTok, Pinterest, Threads, dan Telegram tidak butuh login. Chrome dan Edge versi baru mengunci data loginnya, jadi sering tidak terbaca; Firefox paling andal. Cara lain: taruh file <b>cookies.txt</b> di folder aplikasi.</div>
   <div class="err" id="setErr"></div>
-  <p style="margin:16px 0 0"><button class="btn ghost" type="button" onclick="document.getElementById('dlg').close(); Standar.openSupport()">☕ Dukung Pengembang</button>
-    <button class="btn ghost" type="button" onclick="document.getElementById('dlg').close(); Standar.openAbout()">Tentang Ambilin</button>
-    <button class="btn ghost" type="button" onclick="document.getElementById('dlg').close(); Standar.openReport()">Laporkan masalah</button></p>
+  <p style="margin:16px 0 0"><button class="btn ghost" type="button" data-act="support" data-close="dlg">☕ Dukung Pengembang</button>
+    <button class="btn ghost" type="button" data-act="about" data-close="dlg">Tentang Ambilin</button>
+    <button class="btn ghost" type="button" data-act="report" data-close="dlg">Laporkan masalah</button></p>
   <div class="row" style="justify-content:flex-end">
     <button class="btn ghost" id="btnSetCancel">Batal</button>
     <button class="btn" id="btnSetSave">Simpan</button>
@@ -345,7 +345,7 @@ function showFastTip(waiting){
   showNote((waiting ? "YouTube sedang diproses. Dengan mesin bawaan yang hemat ukuran, pemeriksaan YouTube bisa memakan 1–3 menit, terutama yang pertama. "
                     : "Pemeriksaan YouTube tadi lambat. ")
     + "Aktifkan <b>Percepat YouTube</b> agar hanya beberapa detik (mengunduh mesin tambahan sekali, ±40 MB)."
-    + '<br><button class="btn ghost" type="button" onclick="enableFast(this)">⚡ Percepat YouTube</button>');
+    + '<br><button class="btn ghost" type="button" data-act="fast">⚡ Percepat YouTube</button>');
 }
 async function enableFast(btn){
   const old = btn.textContent; btn.disabled=true; btn.textContent="Mengunduh mesin (±40 MB)...";
@@ -356,7 +356,7 @@ async function enableFast(btn){
 }
 function renderFastSetting(){
   $("#fastState").innerHTML = state.fast ? "✓ Aktif. YouTube diperiksa dengan mesin cepat (Deno)."
-    : 'Mesin bawaan hemat ukuran, tetapi YouTube bisa lambat (1–3 menit). <br><button class="btn ghost" type="button" onclick="enableFast(this)">⚡ Percepat YouTube (±40 MB, sekali)</button>';
+    : 'Mesin bawaan hemat ukuran, tetapi YouTube bisa lambat (1–3 menit). <br><button class="btn ghost" type="button" data-act="fast">⚡ Percepat YouTube (±40 MB, sekali)</button>';
 }
 
 function renderInfo(info){
@@ -481,23 +481,23 @@ function renderQueue(list){
   const ordered = list.map((j,i)=>[j,i]).sort((a,b)=> rank(a[0])-rank(b[0]) || (rank(a[0])===2 ? b[1]-a[1] : a[1]-b[1])).map(x=>x[0]);
   $("#queueList").innerHTML = ordered.map(j=>{
     let status="", extra="", actions="";
-    if(j.status==="queued"){ status = "Menunggu giliran"+(j.position?" (#"+j.position+")":""); actions=`<button class="link" onclick="cancelJob('${j.id}')">Batalkan</button>`; }
+    if(j.status==="queued"){ status = "Menunggu giliran"+(j.position?" (#"+j.position+")":""); actions=`<button class="link" data-act="cancel" data-id="${j.id}">Batalkan</button>`; }
     else if(j.status==="downloading"||j.status==="processing"){
       const pct = (j.progress===null||j.progress===undefined)? null : j.progress;
       const sp=[]; if(j.speed) sp.push(fmtSize(j.speed)+"/s"); if(j.total) sp.push(fmtSize(j.downloaded)+" / "+fmtSize(j.total)); if(j.eta) sp.push("sisa "+fmtDur(j.eta));
       status = escapeHtml(j.stage||"")+(pct!==null?" "+Math.floor(pct)+"%":"");
       extra = `<div class="bar ${pct===null?"indet":""}"><div style="width:${pct===null?"":Math.min(100,pct).toFixed(1)+"%"}"></div></div><div class="qs">${sp.join(" · ")}</div>`;
-      actions=`<button class="link" onclick="cancelJob('${j.id}')">Batalkan</button>`;
+      actions=`<button class="link" data-act="cancel" data-id="${j.id}">Batalkan</button>`;
     }
     else if(j.status==="done"){
       status = "✓ Selesai · "+escapeHtml(j.filename||"")+" · "+fmtSize(j.size)+(j.files>1?" · "+j.files+" berkas dalam ZIP":"")+(j.subs_files?" · +"+j.subs_files+" subtitle":"");
-      actions = `<button class="link" onclick="api('/api/openfile/${j.id}',{})">Buka</button><button class="link" onclick="api('/api/open/${j.id}',{})">Folder</button>`;
+      actions = `<button class="link" data-act="open" data-id="${j.id}">Buka</button><button class="link" data-act="folder" data-id="${j.id}">Folder</button>`;
     }
     else if(j.status==="error"){
       status="Gagal";
       extra=`<div class="qerr">${escapeHtml(j.error||"")}</div>`
         + (j.detail?`<details class="qdetail"><summary>Detail teknis</summary><code>${escapeHtml(j.detail)}</code></details>`:"");
-      actions = retryButtons(j) + `<button class="link" onclick="Standar.openReport()">Laporkan</button>`;
+      actions = retryButtons(j) + `<button class="link" data-act="report">Laporkan</button>`;
     }
     else { status="Dibatalkan"; actions = retryButtons(j); }
     const note = j.note ? `<div class="qnote">ⓘ ${escapeHtml(j.note)}</div>` : "";
@@ -506,8 +506,8 @@ function renderQueue(list){
   }).join("");
 }
 function retryButtons(j){
-  let b = `<button class="link" onclick="retryJob('${j.id}',false)">↻ Coba lagi</button>`;
-  if(j.cut || j.subs) b += `<button class="link" onclick="retryJob('${j.id}',true)">Coba tanpa ${j.cut&&j.subs?"potongan & subtitle":j.cut?"potongan":"subtitle"}</button>`;
+  let b = `<button class="link" data-act="retry" data-id="${j.id}">↻ Coba lagi</button>`;
+  if(j.cut || j.subs) b += `<button class="link" data-act="retry-plain" data-id="${j.id}">Coba tanpa ${j.cut&&j.subs?"potongan & subtitle":j.cut?"potongan":"subtitle"}</button>`;
   return b;
 }
 async function retryJob(id, plain){
@@ -533,6 +533,26 @@ async function pollQueue(now){
   };
   if(now) run(); else state.timer=setTimeout(run, 800);
 }
+// All buttons drawn from HTML strings go through here: Tauri's CSP blocks inline onclick="".
+document.addEventListener("click", e=>{
+  const el = e.target.closest && e.target.closest("[data-act]");
+  if(!el) return;
+  e.preventDefault();
+  const id = el.dataset.id;
+  if(el.dataset.close){ const d=document.getElementById(el.dataset.close); if(d && d.open) d.close(); }
+  const S = window.Standar;
+  switch(el.dataset.act){
+    case "open": api("/api/openfile/"+id,{}).catch(err=>alert(err.message)); break;
+    case "folder": api("/api/open/"+id,{}).catch(err=>alert(err.message)); break;
+    case "about": S && S.openAbout(); break;
+    case "support": S && S.openSupport(); break;
+    case "report": S && S.openReport(); break;
+    case "cancel": cancelJob(id); break;
+    case "retry": retryJob(id,false); break;
+    case "retry-plain": retryJob(id,true); break;
+    case "fast": enableFast(el); break;
+  }
+});
 $("#btnQClear").onclick = async ()=>{ await api("/api/jobs/clear",{}); pollQueue(true); };
 
 // Windows notification, only when Ambilin is in the background
@@ -573,7 +593,7 @@ async function loadHistory(){
   $("#histList").innerHTML = items.length ? items.map(h=>`
     <div class="hitem"><div class="grow"><div class="t">${escapeHtml(h.title)}</div>
     <div class="s">${escapeHtml(h.platform)} · ${h.format.toUpperCase()} · ${fmtSize(h.size)} · ${h.time}${h.exists?"":" · berkas sudah dipindah/dihapus"}</div></div>
-    ${h.exists?`<button class="link" onclick="api('/api/openfile/${h.id}',{})">Buka</button><button class="link" onclick="api('/api/open/${h.id}',{})">Folder</button>`:""}</div>`).join("")
+    ${h.exists?`<button class="link" data-act="open" data-id="${h.id}">Buka</button><button class="link" data-act="folder" data-id="${h.id}">Folder</button>`:""}</div>`).join("")
     : `<div class="empty">Belum ada unduhan.</div>`;
   $("#btnClear").style.display = items.length && state.local ? "" : "none";
 }
@@ -600,8 +620,8 @@ async function refreshStatus(){
     const parts = ["Mesin yt-dlp "+st.ytdlp, "FFmpeg "+(st.ffmpeg?"siap":"<b>tidak ditemukan</b>"), "YouTube "+(state.fast?"mode cepat":"mode hemat")];
     if(st.cookies_file) parts.push("cookies.txt terpasang");
     $("#foot").innerHTML = parts.join(" · ") + "<br>Unduh hanya konten milik sendiri atau yang Anda punya izin untuk menyimpannya."
-      + '<br><a class="link" href="#" onclick="Standar.openSupport();return false">☕ Dukung Pengembang</a> · '
-      + '<a class="link" href="#" onclick="Standar.openAbout();return false">Tentang</a>';
+      + '<br><a class="link" href="#" data-act="support">☕ Dukung Pengembang</a> · '
+      + '<a class="link" href="#" data-act="about">Tentang</a>';
   }catch{}
 }
 (async ()=>{

@@ -125,7 +125,9 @@ pub fn reveal(path: &Path) {
     #[cfg(windows)]
     {
         if path.is_file() {
-            let _ = Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+            // explorer needs /select,"C:\path with spaces.mp4" exactly; Rust's own quoting breaks it.
+            use std::os::windows::process::CommandExt;
+            let _ = Command::new("explorer").raw_arg(format!("/select,\"{}\"", path.display())).spawn();
         } else {
             let _ = Command::new("explorer").arg(path).spawn();
         }

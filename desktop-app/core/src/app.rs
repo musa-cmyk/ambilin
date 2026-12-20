@@ -4,7 +4,7 @@ use crate::diag::Diag;
 use crate::engine::{parse_time, Extras, Progress, Tools};
 use crate::standar::Standar;
 use crate::store::{JsonFile, Store};
-use crate::util::{self, clean_error, detect_platform};
+use crate::util::{self, clean_error, detect_platform, error_detail};
 use crate::config;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -212,6 +212,9 @@ impl App {
                     .filter_map(|id| jobs.get(id))
                     .map(|j| {
                         let mut v = j.state.lock().unwrap().clone();
+                        if let Some(o) = v.as_object_mut() {
+                            o.remove("req");
+                        }
                         if v["status"] == "queued" {
                             waiting += 1;
                             v["position"] = json!(waiting);
@@ -220,6 +223,26 @@ impl App {
                     })
                     .collect();
                 Ok(Value::Array(list))
+            }
+            ["api", "retry", id] => {
+                let req = {
+                    let jobs = self.jobs.lock().unwrap();
+                    let j = jobs.get(*id).ok_or("Tugas tidak ditemukan")?;
+                    let st = j.state.lock().unwrap();
+                    if !["error", "cancelled"].contains(&st["status"].as_str().unwrap_or("")) {
+                        return Err("Tugas ini masih berjalan.".into());
+                    }
+                    let mut req = st["req"].clone();
+                    if body["without_extras"] == true {
+                        req["subs"] = json!("");
+                        req["start"] = json!("");
+                        req["end"] = json!("");
+                    }
+                    req
+                };
+                let r = self.start_download(&req)?;
+                self.order.lock().unwrap().retain(|o| o != id);
+                Ok(r)
             }
             ["api", "jobs", "clear"] => {
                 let jobs = self.jobs.lock().unwrap();
@@ -385,6 +408,7 @@ impl App {
                 "id": id, "status": "queued", "stage": "Menunggu giliran...", "progress": 0, "title": title, "platform": pname,
                 "format": fmt, "quality": quality, "url": url,
                 "cut": extras.is_cut(), "subs": extras.subs,
+                "req": body.clone(),
             })),
             cancel: AtomicBool::new(false),
             child: Mutex::new(None),
@@ -442,20 +466,35 @@ impl App {
                 Err(e) => {
                     self.diag.log("CEK", &format!("{pname} · {url} → {}", e.trim()));
                     let msg = clean_error(&e);
+                    let detail = error_detail(&e);
                     job.set(|s| {
                         s["status"] = json!("error");
                         s["stage"] = json!("Gagal");
                         s["error"] = json!(msg);
+                        s["detail"] = json!(detail);
                     });
                     return;
                 }
             }
         }
         let (fmt, title) = (fmt.as_str(), title.as_str());
-        let result = self
-            .tools
-            .download(url, fmt, quality, &engine, &cookies, x, &work, job.as_ref())
-            .and_then(|(files, t)| self.finish(job, files, t.as_deref().unwrap_or(title), pname, fmt));
+        let mut attempt = self.tools.download(url, fmt, quality, &engine, &cookies, x, &work, job.as_ref());
+        // Subtitles are often rate-limited by YouTube: still deliver the video, without them.
+        if let Err(e) = &attempt {
+            if !x.subs.is_empty() && !job.cancelled() && e.to_lowercase().contains("subtitle") {
+                self.diag.log("SUBTITLE", &format!("{pname} · {url} → {}", error_detail(e)));
+                let _ = std::fs::remove_dir_all(&work);
+                job.set(|s| {
+                    s["stage"] = json!("Subtitle gagal diambil, mengunduh video tanpa subtitle...");
+                    s["subs"] = json!("");
+                    s["note"] = json!("Subtitle tidak bisa diambil (dibatasi platform), video diunduh tanpa subtitle.");
+                });
+                let mut x2 = x.clone();
+                x2.subs = String::new();
+                attempt = self.tools.download(url, fmt, quality, &engine, &cookies, &x2, &work, job.as_ref());
+            }
+        }
+        let result = attempt.and_then(|(files, t)| self.finish(job, files, t.as_deref().unwrap_or(title), pname, fmt));
         if let Err(e) = result {
             if job.cancelled() {
                 job.set(|s| {
@@ -465,10 +504,12 @@ impl App {
             } else {
                 self.diag.log("UNDUH", &format!("{pname} · {fmt} {quality} · {url} → {}", e.trim()));
                 let msg = clean_error(&e);
+                let detail = error_detail(&e);
                 job.set(|s| {
                     s["status"] = json!("error");
                     s["stage"] = json!("Gagal");
                     s["error"] = json!(msg);
+                    s["detail"] = json!(detail);
                 });
             }
         }

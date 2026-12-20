@@ -35,6 +35,14 @@ $srv = Start-Process -FilePath python -ArgumentList "-m", "http.server", "8765",
 Start-Sleep -Seconds 3
 & $ytdlp @common -f "bv*+ba/b" --merge-output-format mp4 --download-sections "*1-4" -o "$out\potong.%(ext)s" "http://127.0.0.1:8765/klip.mp4"
 Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue
+# Cutting a YouTube video makes FFmpeg read over HTTPS (Windows TLS): test against a real HTTPS server
+$https = "https://raw.githubusercontent.com/musa-cmyk/ambilin/main/desktop-app/tests/media/klip.mp4"
+& $ffmpeg -hide_banner -loglevel error -y -ss 1 -i $https -t 2 -c copy "$out\https.mp4"
+if (-not (Test-Path "$out\https.mp4") -or (Get-Item "$out\https.mp4").Length -lt 10000) { throw "FFmpeg tidak bisa membaca HTTPS" }
+& $ytdlp @common -f "bv*+ba/b" --merge-output-format mp4 --download-sections "*1-4" -o "$out\potong-https.%(ext)s" $https
+$hd = (& $ffmpeg -hide_banner -i "$out\potong-https.mp4" 2>&1 | Select-String "Duration") -join ""
+Write-Host "Potongan HTTPS: $hd"
+if ($hd -notmatch "00:00:0[2-4]") { throw "Potong klip lewat HTTPS gagal: $hd" }
 $cutDur = (& $ffmpeg -hide_banner -i "$out\potong.mp4" 2>&1 | Select-String "Duration") -join ""
 Write-Host "Potongan: $cutDur"
 if ($cutDur -notmatch "00:00:0[2-4]") { throw "Potong klip tidak tepat: $cutDur" }

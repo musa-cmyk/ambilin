@@ -590,7 +590,19 @@ def history_clear():
     return jsonify({"ok": True})
 
 
+def utf8_console():
+    """Jendela konsol Windows lama memakai kode halaman non-UTF-8: tanda seperti "·" jadi "�"."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            ctypes.windll.kernel32.SetConsoleOutputCP(65001)
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
+    utf8_console()
     shutil.rmtree(TMP_DIR, ignore_errors=True)
     standar.init()
     self_update()

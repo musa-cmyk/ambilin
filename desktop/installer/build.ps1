@@ -26,7 +26,7 @@ $reqs = Get-Content (Join-Path $Root "desktop\requirements.txt") | Where-Object 
 python -m pip install --disable-pip-version-check --no-warn-script-location --target $site pip @reqs
 if ($LASTEXITCODE -ne 0) { throw "Gagal memasang paket Python" }
 # deno (JavaScript runtime used by yt-dlp for YouTube) is optional: don't fail the build without it.
-python -m pip install --disable-pip-version-check --no-warn-script-location --target $site deno
+python -m pip install --disable-pip-version-check --no-warn-script-location --upgrade --target $site deno
 if ($LASTEXITCODE -ne 0) { Write-Warning "deno tidak terpasang; YouTube tetap jalan dengan format terbatas." ; $global:LASTEXITCODE = 0 }
 
 # 3. The app
@@ -44,6 +44,9 @@ Push-Location $Out
 if ($LASTEXITCODE -ne 0) { throw "Impor paket gagal" }
 & "$Py\python.exe" -m pip --version
 if ($LASTEXITCODE -ne 0) { throw "pip tidak jalan" }
+$deno = Get-ChildItem $Py -Recurse -Filter "deno.exe" | Select-Object -First 1
+if ($deno) { & $deno.FullName --version | Select-Object -First 1; Write-Host "deno ada di $($deno.FullName.Substring($Out.Length))" }
+else { Write-Warning "deno.exe tidak ditemukan; YouTube tetap jalan dengan format terbatas." }
 $env:SD_NO_BROWSER = "1"; $env:SD_PORT = "8799"; $env:AMBILIN_NO_SELF_UPDATE = "1"
 $server = Start-Process -FilePath "$Py\python.exe" -ArgumentList "app.py" -PassThru -NoNewWindow
 try {

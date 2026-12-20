@@ -22,8 +22,22 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      - name: Siapkan kunci tanda tangan
+        env:
+          KS: ${{ secrets.AMBILIN_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/ambilin.p12"
+            echo "AMBILIN_KEYSTORE=$RUNNER_TEMP/ambilin.p12" >> "$GITHUB_ENV"
+            echo "Memakai kunci tanda tangan tetap."
+          else
+            echo "::warning::Secret AMBILIN_KEYSTORE_B64 belum diisi: APK ditandatangani kunci debug acak dan tidak bisa dipasang menimpa versi sebelumnya."
+          fi
+
       - name: Build APK
         working-directory: android
+        env:
+          AMBILIN_KEY_PASS: ${{ secrets.AMBILIN_KEY_PASS }}
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleRelease --stacktrace -PbuildNumber=${{ github.run_number }}

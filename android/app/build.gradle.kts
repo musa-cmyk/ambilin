@@ -34,11 +34,23 @@ android {
         }
     }
 
+    // One fixed key (from GitHub Secrets) so every new build installs over the previous one.
+    // Without it, builds fall back to a throwaway debug key.
+    val keystore = System.getenv("AMBILIN_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (keystore != null) create("ambilin") {
+            storeFile = keystore
+            storeType = "pkcs12"
+            storePassword = System.getenv("AMBILIN_KEY_PASS")
+            keyAlias = "ambilin"
+            keyPassword = System.getenv("AMBILIN_KEY_PASS")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the APK installs straight away.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (keystore != null) signingConfigs.getByName("ambilin") else signingConfigs.getByName("debug")
         }
     }
 

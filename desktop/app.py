@@ -37,6 +37,31 @@ HISTORY_FILE = BASE / "riwayat.json"
 # Program di folder Scripts venv (mis. deno untuk YouTube) ikut terbaca
 os.environ["PATH"] = str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", "")
 
+# Versi installer (EXE) membawa Python sendiri di folder "python".
+EMBEDDED = (BASE / "python" / "python.exe").exists() and Path(sys.executable).resolve().parent == (BASE / "python").resolve()
+if EMBEDDED:
+    _deno = next((p.parent for p in (BASE / "python").rglob("deno.exe")), None)
+    if _deno:
+        os.environ["PATH"] = str(_deno) + os.pathsep + os.environ["PATH"]
+
+
+def self_update():
+    """Versi installer: perbarui mesin unduh di latar belakang (dipakai mulai pembukaan berikutnya)."""
+    if not EMBEDDED or os.environ.get("AMBILIN_NO_SELF_UPDATE"):
+        return
+
+    def run():
+        try:
+            r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "--disable-pip-version-check",
+                                "--no-warn-script-location", "yt-dlp[default]", "gallery-dl"],
+                               capture_output=True, text=True, timeout=600, **no_window())
+            if r.returncode != 0:
+                standar.diag.log("PEMBARUAN", "Gagal memperbarui mesin unduh: " + (r.stderr or r.stdout)[-400:])
+        except Exception as e:  # noqa: BLE001
+            standar.diag.log("PEMBARUAN", f"Gagal memperbarui mesin unduh: {e}")
+
+    threading.Thread(target=run, daemon=True).start()
+
 PLATFORMS = [
     ("youtube", "YouTube", r"(youtube\.com|youtu\.be|youtube-nocookie\.com)"),
     ("tiktok", "TikTok", r"(tiktok\.com)"),
@@ -568,6 +593,7 @@ def history_clear():
 if __name__ == "__main__":
     shutil.rmtree(TMP_DIR, ignore_errors=True)
     standar.init()
+    self_update()
     standar.diag.set_extra(lambda: {"yt-dlp": yt_dlp.version.__version__, "FFmpeg": "ada" if FFMPEG else "TIDAK ADA",
                                     "Cookies": load_settings().get("cookies_browser") or ("cookies.txt" if COOKIES_FILE.exists() else "-")})
     ip = lan_ip()

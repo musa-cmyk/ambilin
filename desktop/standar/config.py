@@ -33,4 +33,4 @@ NUDGE_LATER_DAYS = 30
 USAGE_NOTE = "Gunakan hanya untuk konten milik sendiri atau yang Anda punya izin untuk mengunduhnya."
 
 # Berkas aset untuk pembaruan versi laptop (urutan prioritas).
-WINDOWS_ASSET_HINTS = (".exe", ".msi", "laptop-windows")
+WINDOWS_ASSET_HINTS = (".exe", ".msi", "laptop-portabel", "laptop-windows")

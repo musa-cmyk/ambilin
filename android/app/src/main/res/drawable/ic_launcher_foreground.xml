@@ -7,7 +7,7 @@
     <!-- arrow shaft -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M50.5,32h7v24h-7z" />
+        android:pathData="M50.5,32h7v28h-7z" />
     <!-- arrow head -->
     <path
         android:fillColor="#FFFFFFFF"

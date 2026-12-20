@@ -9,8 +9,8 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    name: APK Android + paket laptop
+  android:
+    name: APK Android + paket portabel
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -46,24 +46,64 @@ jobs:
         run: |
           mkdir -p out
           APK=android/app/build/outputs/apk/release
-          ls -la $APK
           cp $APK/app-arm64-v8a-release.apk   out/Ambilin-HP-arm64-${{ github.run_number }}.apk
           cp $APK/app-armeabi-v7a-release.apk out/Ambilin-HP-armv7-${{ github.run_number }}.apk
           cp $APK/app-universal-release.apk   out/Ambilin-HP-universal-${{ github.run_number }}.apk
           echo "1.0.${{ github.run_number }}" > desktop/VERSION
-          cd desktop && zip -r ../out/Ambilin-Laptop-Windows-${{ github.run_number }}.zip . -x "*.pyc" && cd ..
-          zip -j out/Ambilin-Laptop-Windows-${{ github.run_number }}.zip LICENSE NOTICE
+          cd desktop && zip -r ../out/Ambilin-Laptop-Portabel-${{ github.run_number }}.zip . -x "*.pyc" -x "installer/*" && cd ..
+          zip -j out/Ambilin-Laptop-Portabel-${{ github.run_number }}.zip LICENSE NOTICE
           ls -la out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Ambilin-build-${{ github.run_number }}
+          name: android
           path: out/*
 
-      # The newest build on the Releases page, easy to download straight from a phone.
-      - name: Publish to Releases
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
+  windows:
+    name: Installer EXE Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+
+      - name: Rakit Python + paket + aplikasi, lalu uji
+        shell: pwsh
+        run: ./desktop/installer/build.ps1 -Version "1.0.${{ github.run_number }}"
+
+      - name: Buat installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress | Out-Null
+          }
+          & $iscc /Qp "/DAppVersion=1.0.${{ github.run_number }}" "/DBuildNo=${{ github.run_number }}" desktop\installer\ambilin.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup gagal" }
+          Get-ChildItem out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*.exe
+
+  release:
+    name: Terbitkan di Releases
+    needs: [ android, windows ]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - run: ls -la out
+
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Ambilin v1.0.${{ github.run_number }}
@@ -74,7 +114,8 @@ jobs:
             **HP Android:** unduh `Ambilin-HP-arm64-*.apk` (cocok untuk hampir semua HP sekarang). Kalau gagal dipasang, pakai `Ambilin-HP-universal-*.apk`. HP lama 32-bit: `armv7`.
             Buka file .apk di HP, lalu izinkan "Instal dari sumber ini".
 
-            **Laptop Windows:** unduh `Ambilin-Laptop-Windows-*.zip`, ekstrak, lalu klik dua kali `Jalankan.bat` (perlu Python 3.10+).
+            **Laptop Windows:** unduh `Ambilin-Laptop-Setup-*.exe`, jalankan, selesai (tidak perlu Python, tidak perlu hak admin).
+            Alternatif portabel: `Ambilin-Laptop-Portabel-*.zip` + `Jalankan.bat` (perlu Python 3.10+).
 
             Commit ${{ github.sha }}.
           make_latest: true

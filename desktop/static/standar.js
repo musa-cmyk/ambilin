@@ -37,7 +37,9 @@
       <span class="std-date">${esc(u.date)}</span><b>Update tersedia v${esc(u.version)}</b><p>${esc(u.notes || "")}</p>
       <div class="std-row"><a class="btn" href="${esc(u.download)}" target="_blank" rel="noopener">Unduh pembaruan</a>
       <a class="link" href="${esc(u.page)}" target="_blank" rel="noopener">Halaman rilis</a></div>
-      <p class="std-muted" style="margin-top:8px">Ekstrak ZIP baru ke folder yang sama (timpa), lalu jalankan Jalankan.bat. Pengaturan & riwayat tetap.</p></div>`);
+      <p class="std-muted" style="margin-top:8px">${/\.exe$/i.test(u.download)
+        ? "Tutup Ambilin, lalu jalankan installer yang baru diunduh. Pengaturan, riwayat, dan login tetap tersimpan."
+        : "Ekstrak ZIP baru ke folder yang sama (timpa), lalu jalankan Jalankan.bat. Pengaturan & riwayat tetap."}</p></div>`);
     for (const a of S.announcements) {
       const tag = {penting: "Penting", update: "Update"}[a.type] || "Info";
       items.push(`<div class="std-item">${a.unread ? '<span class="std-dot"></span>' : ""}<span class="std-tag ${esc(a.type)}">${tag}${a.pinned ? " · Disematkan" : ""}</span>

@@ -562,7 +562,7 @@ if __name__ == "__main__":
     standar.init()
     ip = lan_ip()
     print("=" * 56)
-    print(f"  {APP_NAME} siap dipakai")
+    print(f"  {APP_NAME} siap dipakai · {standar.config.ATTRIBUTION}")
     print(f"  Di laptop ini : http://localhost:{PORT}")
     if ip:
         print(f"  Dari HP (Wi-Fi sama): http://{ip}:{PORT}")

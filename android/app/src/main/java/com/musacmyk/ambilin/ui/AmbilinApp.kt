@@ -81,7 +81,12 @@ import com.musacmyk.ambilin.Platform
 import com.musacmyk.ambilin.TaskStatus
 import com.musacmyk.ambilin.UiState
 import com.musacmyk.ambilin.standar.Standar
+import com.musacmyk.ambilin.standar.ui.AboutDialog
+import com.musacmyk.ambilin.standar.ui.ByLine
 import com.musacmyk.ambilin.standar.ui.ImportantDialog
+import com.musacmyk.ambilin.standar.ui.Splash
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
 import com.musacmyk.ambilin.standar.ui.NotifBell
 import com.musacmyk.ambilin.standar.ui.NotifPanel
 import com.musacmyk.ambilin.standar.ui.NudgeDialog
@@ -96,6 +101,13 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
     var showSettings by remember { mutableStateOf(false) }
     var showNotif by remember { mutableStateOf(false) }
     var showSupport by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
+    var splash by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(Unit) { delay(900); splash = false }
+    if (splash) {
+        Splash("Ambil video, audio, dan foto dari sosmed")
+        return
+    }
     val std by Standar.state.collectAsState()
     val context = LocalContext.current
 
@@ -149,8 +161,14 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
                             "Mesin yt-dlp ${s.engineVersion.ifBlank { "…" }}. Unduh hanya konten milik sendiri atau yang Anda punya izin untuk menyimpannya.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 17.sp,
                         )
-                        TextButton(onClick = { showSupport = true }, contentPadding = PaddingValues(0.dp)) {
-                            Text("☕ Dukung Pengembang", fontSize = 13.sp)
+                        Row {
+                            TextButton(onClick = { showSupport = true }, contentPadding = PaddingValues(0.dp)) {
+                                Text("☕ Dukung Pengembang", fontSize = 13.sp)
+                            }
+                            Spacer(Modifier.width(16.dp))
+                            TextButton(onClick = { showAbout = true }, contentPadding = PaddingValues(0.dp)) {
+                                Text("Tentang", fontSize = 13.sp)
+                            }
                         }
                     }
                 }
@@ -163,6 +181,7 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
             s, vm, onImportCookies,
             onOpenNotif = { showSettings = false; showNotif = true },
             onSupport = { showSettings = false; showSupport = true },
+            onAbout = { showSettings = false; showAbout = true },
             onClose = { showSettings = false },
         )
     }
@@ -171,6 +190,7 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
     }
     std.important?.let { if (!showNotif) ImportantDialog(it) }
     if (showSupport) SupportDialog(std.donation, onClose = { showSupport = false })
+    if (showAbout) AboutDialog(std.installedVersion, onSupport = { showAbout = false; showSupport = true }, onClose = { showAbout = false })
     if (std.showNudge && std.important == null && !showSupport) NudgeDialog(onSupport = { showSupport = true })
 }
 
@@ -184,6 +204,7 @@ private fun Header(unread: Int, onBell: () -> Unit, onSettings: () -> Unit) {
                 "Tempel link sosmed, pilih format dan kualitas, ambil videonya.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
             )
+            ByLine(Modifier.padding(top = 2.dp))
         }
         NotifBell(unread, onBell)
         IconButton(onClick = onSettings) {

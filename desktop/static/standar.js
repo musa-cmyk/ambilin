@@ -111,10 +111,35 @@
     if (S.nudge && !document.querySelector(".std-modal")) showNudge();
   }
 
+  // ---------------------------------------------------------------- tentang & atribusi
+  function openAbout() {
+    const c = S.config;
+    const m = modal(`<h3>${esc(c.app_name)}</h3><p class="std-muted" style="margin-top:0">Versi ${esc(S.version)}</p>
+      <p><b>${esc(c.attribution)}</b><br><span class="std-muted">Pengunduh video, audio, dan foto dari media sosial. Gratis, tanpa iklan, open source.</span></p>
+      <p style="background:var(--warn-soft);color:var(--warn);padding:10px 12px;border-radius:10px;font-size:14px">${esc(c.usage_note)}</p>
+      <p><a class="link" href="${esc(c.repo_url)}" target="_blank" rel="noopener">Kode sumber (GitHub)</a> ·
+         <a class="link" href="#" id="stdAboutSup">☕ Dukung pengembangan</a> ·
+         <a class="link" href="${esc(c.license_url)}" target="_blank" rel="noopener">Lisensi GPL-3.0-or-later</a> ·
+         <a class="link" href="${esc(c.notice_url)}" target="_blank" rel="noopener">Ketentuan tambahan (NOTICE)</a></p>
+      <p class="std-muted">Program ini perangkat lunak bebas: boleh dibagikan dan/atau diubah di bawah GNU General Public License
+      versi 3 atau yang lebih baru, dengan ketentuan tambahan di NOTICE (atribusi pembuat wajib tetap tampil). Dibagikan dengan harapan
+      bermanfaat, TANPA JAMINAN apa pun.</p>
+      <p class="std-muted">Komponen pihak ketiga (dipasang terpisah lewat pip): yt-dlp (Unlicense), gallery-dl (GPL-2.0, dijalankan sebagai program terpisah),
+      Flask (BSD-3-Clause), FFmpeg lewat imageio-ffmpeg.</p>
+      <div class="std-row" style="justify-content:flex-end"><button class="btn ghost" id="stdAboutClose">Tutup</button></div>`);
+    m.querySelector("#stdAboutClose").onclick = () => close(m);
+    m.querySelector("#stdAboutSup").onclick = e => { e.preventDefault(); close(m); openSupport(); };
+  }
+
+  function byline() {
+    const sub = document.querySelector("header .sub");
+    if (sub && S && !document.querySelector(".std-byline")) sub.insertAdjacentHTML("afterend", `<div class="std-byline">${esc(S.config.byline)}</div>`);
+  }
+
   // ---------------------------------------------------------------- mulai
   window.Standar = {
     get state() { return S; }, modal, close, esc, call,
-    openPanel, openSupport, afterSuccess,
+    openPanel, openSupport, afterSuccess, openAbout,
   };
 
   async function start() {
@@ -132,6 +157,7 @@
     }
     try { S = await call("/state"); } catch { return; }
     renderBell();
+    byline();
     if (S.important) showImportant(S.important);
     else if (S.nudge) showNudge();
     document.dispatchEvent(new CustomEvent("standar:ready"));

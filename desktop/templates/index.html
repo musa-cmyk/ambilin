@@ -169,7 +169,8 @@
   </select>
   <div class="hint">Untuk Chrome/Edge, tutup dulu browsernya sebelum mengunduh. Cara lain: taruh file <b>cookies.txt</b> di folder aplikasi.</div>
   <div class="err" id="setErr"></div>
-  <p style="margin:16px 0 0"><button class="btn ghost" type="button" onclick="document.getElementById('dlg').close(); Standar.openSupport()">☕ Dukung Pengembang</button></p>
+  <p style="margin:16px 0 0"><button class="btn ghost" type="button" onclick="document.getElementById('dlg').close(); Standar.openSupport()">☕ Dukung Pengembang</button>
+    <button class="btn ghost" type="button" onclick="document.getElementById('dlg').close(); Standar.openAbout()">Tentang Ambilin</button></p>
   <div class="row" style="justify-content:flex-end">
     <button class="btn ghost" id="btnSetCancel">Batal</button>
     <button class="btn" id="btnSetSave">Simpan</button>
@@ -346,7 +347,8 @@ function escapeHtml(s){ return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",
     if(st.local && st.lan_url) parts.push("Buka dari HP (Wi-Fi sama): <code>"+st.lan_url+"</code>");
     if(st.cookies_file) parts.push("cookies.txt terpasang");
     $("#foot").innerHTML = parts.join(" · ") + "<br>Unduh hanya konten milik sendiri atau yang Anda punya izin untuk menyimpannya."
-      + '<br><a class="link" href="#" onclick="Standar.openSupport();return false">☕ Dukung Pengembang</a>';
+      + '<br><a class="link" href="#" onclick="Standar.openSupport();return false">☕ Dukung Pengembang</a> · '
+      + '<a class="link" href="#" onclick="Standar.openAbout();return false">Tentang</a>';
     if(!st.local) $("#btnSettings").style.display="none";
   }catch{}
   loadHistory();

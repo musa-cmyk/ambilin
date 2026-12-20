@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   android:
-    name: APK Android + paket portabel
+    name: APK Android
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -49,9 +49,6 @@ jobs:
           cp $APK/app-arm64-v8a-release.apk   out/Ambilin-HP-arm64-${{ github.run_number }}.apk
           cp $APK/app-armeabi-v7a-release.apk out/Ambilin-HP-armv7-${{ github.run_number }}.apk
           cp $APK/app-universal-release.apk   out/Ambilin-HP-universal-${{ github.run_number }}.apk
-          echo "1.0.${{ github.run_number }}" > desktop/VERSION
-          cd desktop && zip -r ../out/Ambilin-Laptop-Portabel-${{ github.run_number }}.zip . -x "*.pyc" -x "installer/*" && cd ..
-          zip -j out/Ambilin-Laptop-Portabel-${{ github.run_number }}.zip LICENSE NOTICE
           ls -la out
 
       - uses: actions/upload-artifact@v4
@@ -59,31 +56,78 @@ jobs:
           name: android
           path: out/*
 
-  windows:
-    name: Installer EXE Windows
-    runs-on: windows-latest
+  ffmpeg:
+    name: FFmpeg ramping (Windows)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - id: cache
+        uses: actions/cache@v4
         with:
-          python-version: "3.12"
-          architecture: x64
+          path: ffmpeg-win
+          key: ffmpeg-win-${{ hashFiles('desktop-app/scripts/build-ffmpeg.sh', 'desktop-app/scripts/ffmpeg-components.sh') }}
 
-      - name: Rakit Python + paket + aplikasi, lalu uji
-        shell: pwsh
-        run: ./desktop/installer/build.ps1 -Version "1.0.${{ github.run_number }}"
+      - name: Rakit FFmpeg
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: desktop-app/scripts/build-ffmpeg.sh ffmpeg-win
 
-      - name: Buat installer (Inno Setup)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-win
+          path: ffmpeg-win/*
+
+  windows:
+    name: Installer Windows (Tauri)
+    needs: ffmpeg
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-win
+          path: desktop-app/src-tauri/bin
+
+      - name: Ambil yt-dlp.exe dan QuickJS
         shell: pwsh
         run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) {
-            choco install innosetup -y --no-progress | Out-Null
-          }
-          & $iscc /Qp "/DAppVersion=1.0.${{ github.run_number }}" "/DBuildNo=${{ github.run_number }}" desktop\installer\ambilin.iss
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup gagal" }
-          Get-ChildItem out
+          $bin = "desktop-app/src-tauri/bin"
+          Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "$bin/yt-dlp.exe"
+          $rel = gh api repos/quickjs-ng/quickjs/releases/latest | ConvertFrom-Json
+          $asset = $rel.assets | Where-Object { $_.name -match '(?i)^qjs.*(win|windows).*(x86_64|x64|amd64).*\.exe$' } | Select-Object -First 1
+          if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -match '(?i)(win|windows).*\.exe$' -and $_.name -notmatch '(?i)qjsc|arm|x86\.exe|32' } | Select-Object -First 1 }
+          if (-not $asset) { $rel.assets.name | Write-Host; throw "QuickJS untuk Windows tidak ditemukan di rilis $($rel.tag_name)" }
+          Write-Host "QuickJS $($rel.tag_name): $($asset.name)"
+          Invoke-WebRequest $asset.browser_download_url -OutFile "$bin/qjs.exe"
+          Get-ChildItem $bin | Format-Table Name, Length
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-app
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Bangun installer
+        shell: pwsh
+        working-directory: desktop-app
+        run: |
+          $ver = "1.0.${{ github.run_number }}"
+          Set-Content -Encoding ascii versi.json ('{"version":"' + $ver + '"}')
+          npx --yes @tauri-apps/cli@2 build --config versi.json
+          if ($LASTEXITCODE -ne 0) { throw "Tauri build gagal" }
+          New-Item -ItemType Directory -Force ../out | Out-Null
+          $setup = Get-ChildItem target/release/bundle/nsis -Filter *.exe | Select-Object -First 1
+          Copy-Item $setup.FullName "../out/Ambilin-Laptop-Setup-${{ github.run_number }}.exe"
+          Get-ChildItem ../out
+
+      - name: Pasang dan uji (self-test + konversi nyata)
+        shell: pwsh
+        run: ./desktop-app/scripts/smoke-test.ps1 -Setup "out/Ambilin-Laptop-Setup-${{ github.run_number }}.exe"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -114,8 +158,7 @@ jobs:
             **HP Android:** unduh `Ambilin-HP-arm64-*.apk` (cocok untuk hampir semua HP sekarang). Kalau gagal dipasang, pakai `Ambilin-HP-universal-*.apk`. HP lama 32-bit: `armv7`.
             Buka file .apk di HP, lalu izinkan "Instal dari sumber ini".
 
-            **Laptop Windows:** unduh `Ambilin-Laptop-Setup-*.exe`, jalankan, selesai (tidak perlu Python, tidak perlu hak admin).
-            Alternatif portabel: `Ambilin-Laptop-Portabel-*.zip` + `Jalankan.bat` (perlu Python 3.10+).
+            **Laptop Windows:** unduh `Ambilin-Laptop-Setup-*.exe`, jalankan, selesai. Ambilin terbuka sebagai aplikasi biasa (tanpa browser/localhost), tanpa hak admin.
 
             Commit ${{ github.sha }}.
           make_latest: true

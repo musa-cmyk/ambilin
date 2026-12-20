@@ -26,3 +26,4 @@ desktop/diagnostik.log
 desktop-app/target/
 desktop-app/src-tauri/bin/
 desktop-app/src-tauri/gen/
+desktop-app/versi.json

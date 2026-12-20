@@ -2,7 +2,12 @@
 
 Aplikasi laptop untuk mengunduh video, audio, dan gambar dari **YouTube, TikTok, Instagram, Facebook, Pinterest, dan Telegram** (kanal publik), dengan pilihan format dan kualitas. Tampilan dibuka di browser, dan bisa juga dipakai dari HP selama HP terhubung ke Wi-Fi yang sama.
 
-## Cara pakai (Windows)
+## Cara termudah: installer
+
+Unduh **`Ambilin-Laptop-Setup-….exe`** dari halaman Releases, jalankan, lalu buka **Ambilin** dari Start Menu.
+Tidak perlu memasang Python. Langkah di bawah ini untuk versi **portabel** (ZIP).
+
+## Cara pakai versi portabel (Windows)
 
 1. Pasang **Python 3.10 atau lebih baru** dari https://www.python.org/downloads/.
    Saat memasang, **centang "Add python.exe to PATH"**.

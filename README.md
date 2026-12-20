@@ -11,7 +11,7 @@ Ambilin tersedia dalam dua versi:
 | | 📱 HP Android | 💻 Laptop Windows |
 |---|---|---|
 | Folder | [`android/`](android) | [`desktop/`](desktop) |
-| Cara pasang | Unduh APK dari [Releases](../../releases/latest) | Unduh ZIP dari [Releases](../../releases/latest), klik `Jalankan.bat` |
+| Cara pasang | Unduh APK dari [Releases](../../releases/latest) | Unduh **`Ambilin-Laptop-Setup-….exe`** dari [Releases](../../releases/latest), jalankan (tanpa Python, tanpa admin) |
 | Format | MP4, MP3, M4A, Asli, foto | MP4, WEBM, MP3, M4A, Asli, foto |
 | Kualitas | Video Terbaik–144p, MP3 320/192/128 kbps, **dengan perkiraan ukuran** | Video Terbaik/4K–144p, MP3 320/192/128 kbps |
 | Bagikan → Ambilin | ✅ (bisa langsung masuk antrean) | — |
@@ -41,7 +41,16 @@ Semua hasil tersimpan di **Download/Ambilin**.
 
 ## Memasang di laptop
 
-Lihat [`desktop/README.md`](desktop/README.md).
+1. Unduh **`Ambilin-Laptop-Setup-….exe`** dari [Releases terbaru](../../releases/latest).
+2. Jalankan installer-nya. Kalau muncul peringatan *Windows melindungi PC Anda*, klik **Info selengkapnya → Tetap jalankan**
+   (muncul karena installer belum bersertifikat berbayar).
+3. Buka **Ambilin** dari Start Menu. Browser terbuka otomatis; jendela hitam kecil adalah mesinnya, jadi tutup jendela itu untuk keluar.
+
+Tidak perlu Python dan tidak perlu hak admin. Ambilin terpasang di `%LOCALAPPDATA%\Programs\Ambilin`,
+dan mesin unduhnya memperbarui diri otomatis. Untuk versi baru, cukup jalankan installer berikutnya;
+pengaturan, riwayat, dan login tetap tersimpan.
+
+Alternatif tanpa installer: `Ambilin-Laptop-Portabel-….zip` + `Jalankan.bat` (perlu Python 3.10+). Lihat [`desktop/README.md`](desktop/README.md).
 
 ## Cara kerja
 

@@ -1,0 +1,41 @@
+Ambilin
+Copyright (C) 2026 musa-cmyk · Ruang Digital
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Program ini adalah perangkat lunak bebas: Anda boleh membagikan dan/atau mengubahnya
+di bawah ketentuan GNU General Public License sebagaimana diterbitkan oleh Free Software
+Foundation, baik versi 3 dari Lisensi, atau (sesuai pilihan Anda) versi yang lebih baru,
+dengan ketentuan tambahan di bawah ini. Lihat berkas LICENSE.
+
+This program is free software: you can redistribute it and/or modify it under the terms
+of the GNU General Public License as published by the Free Software Foundation, either
+version 3 of the License, or (at your option) any later version, with the additional
+terms below. See the LICENSE file.
+
+------------------------------------------------------------------------------------------
+KETENTUAN TAMBAHAN (GPL-3.0 PASAL 7b)
+------------------------------------------------------------------------------------------
+Setiap salinan atau karya turunan dari perangkat lunak ini wajib tetap menampilkan
+atribusi "Dibuat oleh musa-cmyk · Ruang Digital" beserta tautan ke repositori asli
+https://github.com/musa-cmyk/ambilin pada layar Tentang (Appropriate Legal Notices)
+aplikasi.
+
+------------------------------------------------------------------------------------------
+ADDITIONAL TERMS (GPL-3.0 SECTION 7b)
+------------------------------------------------------------------------------------------
+Every copy or derivative work of this software must keep displaying the attribution
+"Dibuat oleh musa-cmyk · Ruang Digital" ("Made by musa-cmyk · Ruang Digital") together
+with a link to the original repository https://github.com/musa-cmyk/ambilin on the
+application's About screen (its Appropriate Legal Notices).
+
+------------------------------------------------------------------------------------------
+Catatan / Note
+------------------------------------------------------------------------------------------
+- Ketentuan tambahan ini hanya berlaku untuk bagian yang hak ciptanya dimiliki pembuat
+  Ambilin. Komponen pihak ketiga tetap di bawah lisensinya masing-masing (lihat README).
+  These additional terms apply only to material copyrighted by the Ambilin authors.
+  Third-party components keep their own licenses (see README).
+- Rilis sebelum perubahan lisensi ini (tag build-1 sampai build-7) tetap berada di bawah
+  GPL-3.0 tanpa ketentuan tambahan.
+  Releases before this license change (tags build-1 to build-7) remain under GPL-3.0
+  without these additional terms.

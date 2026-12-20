@@ -2,6 +2,8 @@
 
 **Ambil video, audio, dan foto dari sosmed. Tinggal tempel link, pilih format dan kualitasnya.**
 
+Dibuat oleh **musa-cmyk · Ruang Digital** · [☕ Dukung pengembangan](https://saweria.co/pixeldev) · Lisensi [GPL-3.0-or-later + NOTICE](#lisensi)
+
 Platform yang didukung: YouTube · TikTok · Instagram · Facebook · X · Threads · Pinterest · Telegram (kanal publik)
 
 Ambilin tersedia dalam dua versi:
@@ -53,8 +55,77 @@ Setiap push ke `main` memicu GitHub Actions untuk membangun APK dan ZIP laptop, 
 
 Untuk build lokal: buka folder `android/` di Android Studio, atau jalankan `cd android && ./gradlew :app:assembleRelease`.
 
-## Lisensi & etika
+## ☕ Dukung Proyek Ini
 
-Ambilin berlisensi **GPL-3.0**, mengikuti lisensi youtubedl-android yang dibawa di dalam APK.
+Ambilin gratis, tanpa iklan, dan open source. Kalau aplikasi ini membantu, dukung **pengembangannya**
+(perbaikan, fitur baru, pemeliharaan) lewat **[Saweria](https://saweria.co/pixeldev)**.
+
+Dukungan ini untuk pengembangan aplikasi, bukan bayaran untuk mengunduh konten. Tidak ada fitur yang dikunci.
+
+<img src="desktop/static/qr_dukung.png" width="180" alt="QR Saweria">
+
+## Info, pengumuman & pembaruan (lonceng 🔔)
+
+Aplikasi HP dan laptop membaca dua sumber, tanpa server dan tanpa pelacakan:
+
+1. [`meta/info.json`](meta/info.json): pengumuman dan tautan donasi (dibaca dari cabang `main`).
+2. Rilis terbaru di GitHub Releases: bila versinya lebih baru, muncul **"Update tersedia vX.Y.Z"**
+   berisi catatan rilis dan tombol unduh (APK sesuai prosesor HP, atau ZIP laptop).
+
+Aplikasi memeriksa paling sering sekali per 6 jam (atau saat menekan **Periksa sekarang**).
+Kalau sedang offline, aplikasi diam saja dan memakai data terakhir. Update tidak pernah dipaksakan.
+
+### Menulis pengumuman
+
+Tambahkan objek baru di `announcements`, lalu commit ke `main`:
+
+```json
+{
+  "id": "2027-01-05-tips-subtitle",
+  "type": "info",
+  "title": "Tips: subtitle otomatis",
+  "body": "Di Opsi tambahan, pilih Subtitle Indonesia untuk video YouTube.",
+  "url": "https://github.com/musa-cmyk/ambilin",
+  "date": "2027-01-05",
+  "minVersion": "1.0.12",
+  "maxVersion": "",
+  "pinned": false
+}
+```
+
+| Kolom | Keterangan |
+|---|---|
+| `id` | Unik dan **jangan diubah** setelah terbit (dipakai untuk status "sudah dibaca"). Pola: `TTTT-BB-HH-judul-singkat` |
+| `type` | `info`, `update`, atau `penting`. **`penting`** juga muncul sekali sebagai dialog saat aplikasi dibuka |
+| `title`, `body` | Judul dan isi (teks biasa) |
+| `url` | Opsional; menampilkan tombol **Buka** |
+| `date` | `TTTT-BB-HH`; yang terbaru tampil di atas |
+| `minVersion` / `maxVersion` | Opsional; hanya tampil untuk versi terpasang dalam rentang itu (mis. `1.0.12`) |
+| `pinned` | `true` = selalu di urutan teratas |
+
+Bagian `donation` mengatur tautan di layar **Dukung Pengembang**. `trakteer` dan `github` boleh kosong;
+tombolnya hanya muncul kalau diisi.
+
+## Lisensi
+
+Ambilin berlisensi **GNU GPL-3.0-or-later** ([LICENSE](LICENSE)) dengan **ketentuan tambahan pasal 7(b)**
+di [NOTICE](NOTICE): setiap salinan atau karya turunan wajib tetap menampilkan atribusi
+**"Dibuat oleh musa-cmyk · Ruang Digital"** dan tautan ke repositori ini di layar Tentang.
+
+- Rilis sebelum perubahan ini (tag `build-1` sampai `build-7`) tetap di bawah lisensi lamanya, yaitu GPL-3.0 tanpa ketentuan tambahan.
+- Mulai versi ini, tag rilis berbentuk `v1.0.N`.
+
+### Komponen pihak ketiga
+
+| Komponen | Lisensi | Keterangan |
+|---|---|---|
+| youtubedl-android (Python, yt-dlp, FFmpeg di dalam APK) | GPL-3.0 (Python: PSF, yt-dlp: Unlicense, FFmpeg: GPL) | Ikut di APK |
+| Jetpack Compose, AndroidX, Kotlin Coroutines, Coil | Apache-2.0 | Ikut di APK |
+| Flask, Werkzeug, Jinja2, requests, urllib3, websockets, imageio-ffmpeg, deno | BSD / MIT / Apache-2.0 | Versi laptop, dipasang lewat pip di komputer pengguna |
+| certifi | MPL-2.0 | Versi laptop, lewat pip |
+| mutagen | GPL-2.0-or-later | Versi laptop, lewat pip |
+| **gallery-dl** | **GPL-2.0-only** | Versi laptop, lewat pip; dijalankan sebagai **program terpisah** (`python -m gallery_dl`). **Jangan** dimasukkan ke paket ZIP/EXE Ambilin, karena GPL-2.0-only tidak bisa digabung dengan GPL-3.0 dalam satu karya |
+
+## Etika
 
 Unduh hanya konten milik sendiri, konten berlisensi bebas, atau konten yang Anda punya izin untuk menyimpannya. Kalau dipakai untuk materi ajar, cantumkan sumber dan nama pembuatnya.

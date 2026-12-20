@@ -52,6 +52,7 @@ jobs:
           cp $APK/app-universal-release.apk   out/Ambilin-HP-universal-${{ github.run_number }}.apk
           echo "1.0.${{ github.run_number }}" > desktop/VERSION
           cd desktop && zip -r ../out/Ambilin-Laptop-Windows-${{ github.run_number }}.zip . -x "*.pyc" && cd ..
+          zip -j out/Ambilin-Laptop-Windows-${{ github.run_number }}.zip LICENSE NOTICE
           ls -la out
 
       - uses: actions/upload-artifact@v4

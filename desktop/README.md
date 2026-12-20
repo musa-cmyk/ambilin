@@ -50,6 +50,10 @@ Jangan bagikan `cookies.txt` ke siapa pun, karena isinya setara dengan login aku
 - **Pinterest:** pin video dan gambar, termasuk link `pin.it`.
 - **Telegram:** hanya video/foto dari **kanal publik** (`t.me/namakanal/123`). Grup dan chat pribadi tidak bisa.
 
+## Pembaruan
+
+Ikon 🔔 di kanan atas memberi tahu kalau ada versi baru atau pengumuman. Untuk memperbarui, ekstrak ZIP baru ke folder yang sama (timpa); pengaturan dan riwayat tetap tersimpan.
+
 ## Kalau tiba-tiba gagal
 
 Platform sering mengubah sistemnya. `Jalankan.bat` otomatis memperbarui mesin unduh (yt-dlp & gallery-dl) setiap kali dibuka, jadi cukup tutup lalu buka lagi aplikasinya. Kalau masih gagal, hapus folder `.venv` lalu jalankan `Jalankan.bat` lagi untuk memasang ulang.
@@ -64,6 +68,12 @@ Jalankan.bat        peluncur Windows
 ```
 
 Dibuat otomatis saat dipakai: `.venv/` (paket Python), `bin/ffmpeg.exe`, `settings.json`, `riwayat.json`, `_tmp/`.
+
+## Lisensi
+
+GPL-3.0-or-later dengan ketentuan tambahan di `NOTICE` (ikut di dalam ZIP). Atribusi
+"Dibuat oleh musa-cmyk · Ruang Digital" wajib tetap tampil di layar Tentang.
+Rincian dan lisensi komponen pihak ketiga ada di README utama repositori.
 
 ## Etika
 

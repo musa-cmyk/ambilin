@@ -2,7 +2,7 @@
 
 **Ambil video, audio, dan foto dari sosmed. Tinggal tempel link, pilih format dan kualitasnya.**
 
-Platform yang didukung: YouTube · TikTok · Instagram · Facebook · Pinterest · Telegram (kanal publik)
+Platform yang didukung: YouTube · TikTok · Instagram · Facebook · X · Threads · Pinterest · Telegram (kanal publik)
 
 Ambilin tersedia dalam dua versi:
 
@@ -13,7 +13,11 @@ Ambilin tersedia dalam dua versi:
 | Format | MP4, MP3, M4A, Asli | MP4, WEBM, MP3, M4A, Asli, **foto & carousel** |
 | Kualitas video | Terbaik sampai 144p | Terbaik, 4K, 2K, 1080p sampai 144p |
 | Kualitas MP3 | 320 / 192 / 128 kbps | 320 / 192 / 128 kbps |
-| Bagikan → Ambilin | ✅ langsung dari aplikasi TikTok/IG/YouTube | — |
+| Bagikan → Ambilin | ✅ langsung dari aplikasi TikTok/IG/YouTube/X | — |
+| Unduh di latar belakang + notifikasi | ✅ | — |
+| Antrean & banyak link sekaligus | ✅ | — |
+| Perkiraan ukuran file | ✅ | — |
+| X & Threads | ✅ (Threads: video & foto) | X saja |
 | Dibuka dari HP lewat Wi-Fi | — | ✅ |
 
 ## Memasang di HP

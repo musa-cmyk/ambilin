@@ -1,6 +1,7 @@
 package com.musacmyk.ambilin
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -17,7 +18,7 @@ import com.musacmyk.ambilin.ui.AmbilinTheme
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
-    private val askStorage = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val askPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private val pickCookies = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importCookies(uri)
@@ -26,13 +27,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        DownloadService.ensureChannels(this)
         if (savedInstanceState == null) handleIntent(intent)
 
-        // Android 8–9 need this to save into the shared Download folder.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
-        ) {
-            askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        // Android 8–9 need storage permission to save into Download/Ambilin;
+        // Android 13+ asks before an app may show the download notification.
+        val needed = when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> Manifest.permission.WRITE_EXTERNAL_STORAGE
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> Manifest.permission.POST_NOTIFICATIONS
+            else -> null
+        }
+        if (needed != null && ContextCompat.checkSelfPermission(this, needed) != PackageManager.PERMISSION_GRANTED) {
+            askPermission.launch(needed)
         }
 
         setContent {
@@ -46,6 +52,15 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
+    }
+
+    // Android only lets the app read the clipboard while its window has focus.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        val cm = getSystemService(ClipboardManager::class.java) ?: return
+        val text = runCatching { cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() }.getOrNull()
+        vm.onClipboard(text)
     }
 
     private fun handleIntent(intent: Intent?) {

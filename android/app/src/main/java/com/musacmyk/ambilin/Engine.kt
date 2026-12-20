@@ -8,6 +8,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+enum class MediaKind { VIDEO, AUDIO, IMAGE }
+
 data class MediaInfo(
     val url: String,
     val platform: Platform,
@@ -16,15 +18,21 @@ data class MediaInfo(
     val duration: Long?,
     val thumbnail: String?,
     val heights: List<Int>,
-    val hasVideo: Boolean,
+    val kind: MediaKind,
     val count: Int,
-)
+    /** Estimated bytes per choice: "best", "1080", …, "mp3_320", "m4a". Missing = unknown. */
+    val sizes: Map<String, Long> = emptyMap(),
+) {
+    val hasVideo get() = kind == MediaKind.VIDEO
+}
 
 enum class Platform(val label: String, val pattern: Regex) {
     YOUTUBE("YouTube", Regex("youtube\\.com|youtu\\.be", RegexOption.IGNORE_CASE)),
     TIKTOK("TikTok", Regex("tiktok\\.com", RegexOption.IGNORE_CASE)),
     INSTAGRAM("Instagram", Regex("instagram\\.com|instagr\\.am", RegexOption.IGNORE_CASE)),
     FACEBOOK("Facebook", Regex("facebook\\.com|fb\\.watch|fb\\.com", RegexOption.IGNORE_CASE)),
+    X("X", Regex("(^|[/.])(twitter|x)\\.com/|//t\\.co/", RegexOption.IGNORE_CASE)),
+    THREADS("Threads", Regex("threads\\.(net|com)/", RegexOption.IGNORE_CASE)),
     PINTEREST("Pinterest", Regex("pinterest\\.|pin\\.it", RegexOption.IGNORE_CASE)),
     TELEGRAM("Telegram", Regex("t\\.me/|telegram\\.(me|dog)", RegexOption.IGNORE_CASE)),
     OTHER("Lainnya", Regex("$^"));
@@ -47,14 +55,21 @@ class EngineException(message: String) : Exception(message)
 /** Thin layer over yt-dlp (youtubedl-android). Everything here blocks: call from Dispatchers.IO. */
 object Engine {
     private val VIDEO_LADDER = listOf(1080, 720, 480, 360, 240, 144)
+    val MP3_RATES = listOf(320, 192, 128)
+    private val LINK = Regex("https?://[^\\s\"'<>]+")
+
+    /** All links in a piece of text, in order, without duplicates. */
+    fun links(text: String): List<String> =
+        LINK.findAll(text).map { it.value.trimEnd('.', ',', ')', ']') }.distinct().toList()
 
     @Volatile var ready = false
         private set
 
+    @Synchronized
     fun init(context: Context) {
         if (ready) return
-        YoutubeDL.getInstance().init(context)
-        FFmpeg.getInstance().init(context)
+        YoutubeDL.getInstance().init(context.applicationContext)
+        FFmpeg.getInstance().init(context.applicationContext)
         ready = true
     }
 
@@ -84,6 +99,7 @@ object Engine {
     }
 
     fun info(context: Context, url: String): MediaInfo {
+        if (Platform.of(url) == Platform.THREADS) return Threads.fetch(url).toInfo(url)
         val req = YoutubeDLRequest(url)
             .addOption("--dump-single-json")
             .addOption("--flat-playlist")
@@ -128,7 +144,7 @@ object Engine {
             }
         }
         if (!hasVideo && !hasAudio) {
-            throw EngineException("Link ini berisi foto. Versi HP baru mendukung video dan audio; untuk foto pakai Ambilin versi laptop.")
+            throw EngineException("Link ini berisi foto. Versi HP baru mendukung foto dari Threads; untuk platform lain pakai Ambilin versi laptop.")
         }
         if (hasVideo && heights.isEmpty()) heights += VIDEO_LADDER
         val first = items.first()
@@ -138,39 +154,93 @@ object Engine {
             val thumbs = first.optJSONArray("thumbnails") ?: info.optJSONArray("thumbnails")
             if (thumbs != null && thumbs.length() > 0) thumb = thumbs.optJSONObject(thumbs.length() - 1)?.optString("url").orEmpty()
         }
-        val duration = (info.opt("duration") ?: first.opt("duration")) as? Number
+        val duration = ((info.opt("duration") ?: first.opt("duration")) as? Number)?.toLong()
+        // Sizes only make sense for a single item with a format list.
+        val sizes = if (entries == null) estimateSizes(info, duration) else emptyMap()
         return MediaInfo(
             url = url,
             platform = Platform.of(url),
             title = str("title").ifBlank { "Tanpa judul" },
             uploader = str("uploader").ifBlank { str("channel") },
-            duration = duration?.toLong(),
+            duration = duration,
             thumbnail = thumb.ifBlank { null },
             heights = heights.toList(),
-            hasVideo = hasVideo,
+            kind = if (hasVideo) MediaKind.VIDEO else MediaKind.AUDIO,
             count = if (entries != null) items.size else 1,
+            sizes = sizes,
         )
     }
 
+    private fun sizeOf(f: JSONObject, duration: Long?): Long {
+        val exact = f.optLong("filesize", 0L)
+        if (exact > 0) return exact
+        val approx = f.optLong("filesize_approx", 0L)
+        if (approx > 0) return approx
+        val tbr = f.optDouble("tbr", 0.0)
+        return if (!tbr.isNaN() && tbr > 0 && duration != null && duration > 0) (tbr * 125 * duration).toLong() else 0L
+    }
+
+    /** Rough size per quality, mirroring the format choice made in [download]. */
+    private fun estimateSizes(info: JSONObject, duration: Long?): Map<String, Long> {
+        val formats = info.optJSONArray("formats") ?: return emptyMap()
+        val list = (0 until formats.length()).mapNotNull { formats.optJSONObject(it) }
+        fun codec(f: JSONObject, k: String) = f.optString(k, "none").let { if (it == "null") "none" else it }
+
+        val audioOnly = list.filter { codec(it, "vcodec") == "none" && codec(it, "acodec") != "none" }
+        val bestAudio = (audioOnly.filter { it.optString("ext") == "m4a" }.ifEmpty { audioOnly })
+            .maxOfOrNull { sizeOf(it, duration) } ?: 0L
+
+        val out = mutableMapOf<String, Long>()
+        val byHeight = list.filter { codec(it, "vcodec") != "none" && it.optInt("height", 0) > 0 }
+            .groupBy { it.optInt("height") }
+        for ((h, group) in byHeight) {
+            val pick = group.filter { codec(it, "vcodec").startsWith("avc") }.maxByOrNull { sizeOf(it, duration) }
+                ?: group.maxByOrNull { sizeOf(it, duration) } ?: continue
+            var size = sizeOf(pick, duration)
+            if (size <= 0) continue
+            if (codec(pick, "acodec") == "none") size += bestAudio
+            out[h.toString()] = size
+        }
+        byHeight.keys.maxOrNull()?.let { top -> out[top.toString()]?.let { out["best"] = it } }
+        // Quality "720" picks the best format at or below 720p.
+        val heightsDesc = byHeight.keys.sortedDescending()
+        for (h in VIDEO_LADDER) if (out[h.toString()] == null) {
+            heightsDesc.firstOrNull { it <= h }?.let { below -> out[below.toString()]?.let { out[h.toString()] = it } }
+        }
+        if (bestAudio > 0) out["m4a"] = bestAudio
+        if (duration != null && duration > 0) for (k in MP3_RATES) out["mp3_$k"] = duration * k * 125L
+        return out
+    }
+
     /**
-     * Downloads into [workDir] and returns the finished files.
+     * Downloads [sources] into [workDir] and returns the finished files.
+     * [outBase] fixes the file name (used for direct media links, which have no title).
      * [onProgress] gets (percent or null, status line).
      */
     fun download(
         context: Context,
-        url: String,
+        sources: List<String>,
         fmt: Fmt,
         quality: String,
         workDir: File,
         jobId: String,
+        outBase: String? = null,
+        headers: Map<String, String> = emptyMap(),
         onProgress: (Float?, String) -> Unit,
     ): List<File> {
         workDir.mkdirs()
-        val req = YoutubeDLRequest(url).common(context, url)
-        req.addOption("-o", File(workDir, "%(title).80B%(playlist_index& - {}|)s.%(ext)s").absolutePath)
+        val req = if (sources.size == 1) YoutubeDLRequest(sources.first()) else YoutubeDLRequest(sources)
+        req.common(context, sources.first())
+        val name = when {
+            outBase == null -> "%(title).80B%(playlist_index& - {}|)s.%(ext)s"
+            sources.size > 1 -> "$outBase %(autonumber)s.%(ext)s"
+            else -> "$outBase.%(ext)s"
+        }
+        req.addOption("-o", File(workDir, name).absolutePath)
         req.addOption("--windows-filenames")
         req.addOption("--playlist-end", 100)
         req.addOption("--newline")
+        for ((k, v) in headers) req.addOption("--add-header", "$k:$v")
         val res = if (quality == "best") "res" else "res:$quality"
         when (fmt) {
             Fmt.MP4 -> {
@@ -219,6 +289,10 @@ object Engine {
         } catch (e: Exception) {
             throw EngineException(friendly(e.message))
         }
+        return finishedFiles(workDir)
+    }
+
+    fun finishedFiles(workDir: File): List<File> {
         val files = workDir.listFiles()
             ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") && !it.name.endsWith(".json") }
             .orEmpty()
@@ -227,18 +301,21 @@ object Engine {
     }
 
     fun cancel(jobId: String) {
-        YoutubeDL.getInstance().destroyProcessById(jobId)
+        runCatching { YoutubeDL.getInstance().destroyProcessById(jobId) }
     }
+
+    fun safeName(title: String) =
+        title.replace(Regex("[\\\\/:*?\"<>|%\\n\\r\\t]+"), " ").replace(Regex("\\s+"), " ").trim().take(80).ifBlank { "unduhan" }
 
     fun friendly(raw: String?): String {
         val msg = (raw ?: "").lines().lastOrNull { it.contains("ERROR") } ?: raw.orEmpty()
         val clean = msg.replace(Regex("\u001B\\[[0-9;]*m"), "").replace("ERROR: ", "").trim()
         val low = clean.lowercase()
         return when {
-            "login" in low || "cookies" in low || "rate-limit" in low || "private" in low ->
+            "login" in low || "cookies" in low || "rate-limit" in low || "private" in low || "authenticat" in low ->
                 "Konten ini butuh login atau sedang dibatasi platform. Impor cookies.txt di Pengaturan, atau coba lagi nanti."
             "unsupported url" in low -> "Link ini belum didukung. Pastikan link mengarah ke satu postingan/video."
-            "no video formats" in low -> "Tidak ada video di link ini (mungkin postingan foto)."
+            "no video" in low -> "Tidak ada video di link ini (mungkin postingan foto)."
             "unable to download" in low || "timed out" in low || "resolve" in low || "network" in low ->
                 "Gagal terhubung. Periksa koneksi internet lalu coba lagi. Jika tetap gagal, tekan Perbarui mesin di Pengaturan."
             clean.isBlank() -> "Terjadi kesalahan yang tidak diketahui."

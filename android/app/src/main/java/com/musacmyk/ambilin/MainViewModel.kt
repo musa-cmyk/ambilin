@@ -1,10 +1,10 @@
 package com.musacmyk.ambilin
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,10 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.UUID
 
-enum class Phase { STARTING, IDLE, CHECKING, READY, DOWNLOADING, DONE }
+enum class Phase { STARTING, IDLE, CHECKING, READY }
 
 data class UiState(
     val phase: Phase = Phase.STARTING,
@@ -23,28 +21,32 @@ data class UiState(
     val info: MediaInfo? = null,
     val format: Fmt = Fmt.MP4,
     val quality: String = "best",
-    val progress: Float? = null,
-    val stage: String = "",
-    val result: SavedFile? = null,
     val error: String? = null,
-    val history: List<HistoryItem> = emptyList(),
     val engineVersion: String = "",
     val updating: Boolean = false,
     val notice: String? = null,
     val hasCookies: Boolean = false,
-)
+    /** A link found on the clipboard that the user hasn't acted on yet. */
+    val clipLink: String? = null,
+) {
+    val links get() = Engine.links(url)
+}
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx get() = getApplication<Application>()
-    private val history = History(app)
-    private val _state = MutableStateFlow(UiState(history = history.load()))
+    private val prefs = app.getSharedPreferences("pengaturan", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
 
-    private var jobId: String? = null
-    private var work: Job? = null
+    val tasks = DownloadQueue.tasks
+    val history = DownloadQueue.history
+
     private var pendingCheck = false
+    private var checkJob: Job? = null
+    private var lastClip: String? = prefs.getString("clip_terakhir", null)
 
     init {
+        DownloadQueue.init(app)
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { Engine.init(ctx) }
@@ -62,94 +64,131 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------ remembered choice
+    private val lastFormat get() = runCatching { Fmt.valueOf(prefs.getString("format", "MP4")!!) }.getOrDefault(Fmt.MP4)
+    private val lastQuality get() = prefs.getString("kualitas", "best") ?: "best"
+
+    private fun remember(fmt: Fmt, quality: String) =
+        prefs.edit().putString("format", fmt.name).putString("kualitas", quality).apply()
+
+    // ------------------------------------------------------------ input
     fun setUrl(url: String) = _state.update { it.copy(url = url, error = null) }
 
-    /** From "Bagikan → Ambilin": pull the first link out of the shared text and check it. */
+    /** From "Bagikan → Ambilin". While another link is open, the new one goes straight to the queue. */
     fun receiveShared(text: String) {
-        val link = Regex("https?://\\S+").find(text)?.value ?: return
-        _state.update { it.copy(url = link, error = null, info = null, result = null) }
-        if (Engine.ready && _state.value.phase != Phase.DOWNLOADING) check() else pendingCheck = true
+        val link = Engine.links(text).firstOrNull() ?: return
+        val s = _state.value
+        val busy = (s.phase == Phase.CHECKING || s.phase == Phase.READY) && s.url.trim() != link
+        if (busy) {
+            quickAdd(listOf(link))
+            return
+        }
+        _state.update { it.copy(url = link, error = null, info = null, clipLink = null) }
+        if (Engine.ready) check() else pendingCheck = true
     }
 
+    /** Called when the app comes to the front: offer a fresh social link from the clipboard. */
+    fun onClipboard(text: String?) {
+        val link = Engine.links(text.orEmpty()).firstOrNull() ?: return
+        if (Platform.of(link) == Platform.OTHER) return
+        val s = _state.value
+        if (link == lastClip || link == s.url.trim() || DownloadQueue.isQueued(link)) return
+        lastClip = link
+        prefs.edit().putString("clip_terakhir", link).apply()
+        _state.update { it.copy(clipLink = link) }
+    }
+
+    fun acceptClip() {
+        val link = _state.value.clipLink ?: return
+        _state.update { it.copy(url = link, clipLink = null, info = null, error = null) }
+        check()
+    }
+
+    fun dismissClip() = _state.update { it.copy(clipLink = null) }
+
     fun check() {
-        val url = _state.value.url.trim()
-        if (!url.startsWith("http")) {
+        val links = _state.value.links
+        if (links.isEmpty()) {
             _state.update { it.copy(error = "Tempel link yang diawali http:// atau https://") }
             return
         }
+        if (links.size > 1) return // the UI offers "add all to queue" instead
+        val url = links.first()
+        if (!Engine.ready) { pendingCheck = true; return }
         pendingCheck = false
-        _state.update { it.copy(phase = Phase.CHECKING, error = null, info = null, result = null) }
-        viewModelScope.launch {
+        checkJob?.cancel()
+        _state.update { it.copy(phase = Phase.CHECKING, error = null, info = null) }
+        checkJob = viewModelScope.launch {
             try {
                 val info = withContext(Dispatchers.IO) { Engine.info(ctx, url) }
-                val fmt = if (info.hasVideo) Fmt.MP4 else Fmt.MP3
-                _state.update {
-                    it.copy(phase = Phase.READY, info = info, format = fmt, quality = defaultQuality(fmt))
-                }
+                val (fmt, q) = pickDefault(info)
+                _state.update { it.copy(phase = Phase.READY, info = info, format = fmt, quality = q) }
             } catch (e: Throwable) {
                 _state.update { it.copy(phase = Phase.IDLE, error = e.message ?: "Gagal memeriksa link") }
             }
         }
     }
 
-    private fun defaultQuality(fmt: Fmt) = if (fmt == Fmt.MP3) "192" else "best"
+    /** Start from the last format the user picked, as long as it fits this link. */
+    private fun pickDefault(info: MediaInfo): Pair<Fmt, String> {
+        val allowed = formatsFor(info)
+        val fmt = lastFormat.takeIf { it in allowed } ?: allowed.first()
+        val q = qualitiesFor(info, fmt)
+        val quality = when {
+            fmt == lastFormat && lastQuality in q -> lastQuality
+            fmt == Fmt.MP3 -> "192"
+            else -> q.firstOrNull() ?: "best"
+        }
+        return fmt to quality
+    }
 
-    fun setFormat(fmt: Fmt) = _state.update { it.copy(format = fmt, quality = defaultQuality(fmt)) }
+    fun setFormat(fmt: Fmt) {
+        val info = _state.value.info ?: return
+        _state.update { it.copy(format = fmt, quality = if (fmt == Fmt.MP3) "192" else qualitiesFor(info, fmt).firstOrNull() ?: "best") }
+    }
 
     fun setQuality(q: String) = _state.update { it.copy(quality = q) }
 
+    // ------------------------------------------------------------ queue
     fun download() {
         val s = _state.value
         val info = s.info ?: return
-        val id = UUID.randomUUID().toString().take(12)
-        jobId = id
-        val workDir = File(ctx.cacheDir, "unduh/$id")
-        _state.update { it.copy(phase = Phase.DOWNLOADING, progress = null, stage = "Menyiapkan...", error = null) }
-        work = viewModelScope.launch {
-            try {
-                val saved = withContext(Dispatchers.IO) {
-                    val files = Engine.download(ctx, info.url, s.format, s.quality, workDir, id) { p, stage ->
-                        _state.update { it.copy(progress = p, stage = stage) }
-                    }
-                    _state.update { it.copy(progress = null, stage = "Menyimpan ke folder Download...") }
-                    OutputStore.saveResult(ctx, files, info.title, workDir)
-                }
-                val items = history.add(
-                    HistoryItem(
-                        info.title, info.platform.label, s.format.name, saved.name,
-                        saved.uri.toString(), saved.mime, saved.size, History.now(),
-                    )
-                )
-                _state.update { it.copy(phase = Phase.DONE, result = saved, history = items) }
-            } catch (e: YoutubeDL.CanceledException) {
-                _state.update { it.copy(phase = Phase.READY, notice = "Unduhan dibatalkan") }
-            } catch (e: Throwable) {
-                _state.update {
-                    it.copy(phase = Phase.READY, error = if (jobId == null) null else (e.message ?: "Unduhan gagal"))
-                }
-            } finally {
-                withContext(Dispatchers.IO) { workDir.deleteRecursively() }
-                jobId = null
-            }
-        }
+        remember(s.format, s.quality)
+        DownloadQueue.add(info.url, info.title, info.platform, info.thumbnail, s.format, s.quality)
+        _state.update { it.copy(phase = Phase.IDLE, url = "", info = null, error = null, notice = "Masuk antrean: ${info.title.take(40)}") }
     }
 
-    fun cancel() {
-        val id = jobId ?: return
-        jobId = null
-        viewModelScope.launch(Dispatchers.IO) { runCatching { Engine.cancel(id) } }
-        _state.update { it.copy(phase = Phase.READY, notice = "Unduhan dibatalkan") }
+    /** Several links pasted at once: queue them all with one format. */
+    fun addAll(fmt: Fmt) {
+        val links = _state.value.links
+        if (links.isEmpty()) return
+        val quality = if (fmt == Fmt.MP3) "192" else "best"
+        links.forEach { DownloadQueue.add(it, "", Platform.of(it), null, fmt, quality) }
+        _state.update { it.copy(phase = Phase.IDLE, url = "", info = null, error = null, notice = "${links.size} link masuk antrean") }
     }
 
-    fun again() = _state.update { it.copy(phase = Phase.IDLE, url = "", info = null, result = null, error = null) }
+    private fun quickAdd(links: List<String>) {
+        val fmt = lastFormat
+        val quality = lastQuality
+        links.forEach { DownloadQueue.add(it, "", Platform.of(it), null, fmt, quality) }
+        val label = DownloadTask("", "", "", Platform.OTHER, null, fmt, quality).label
+        _state.update { it.copy(notice = "Langsung masuk antrean ($label)") }
+    }
+
+    fun cancelTask(id: String) = DownloadQueue.cancel(id)
+    fun retryTask(id: String) = DownloadQueue.retry(id)
+    fun removeTask(id: String) = DownloadQueue.remove(id)
+    fun clearFinished() = DownloadQueue.clearFinished()
+    fun clearHistory() = DownloadQueue.clearHistory()
 
     fun clearNotice() = _state.update { it.copy(notice = null) }
 
-    fun clearHistory() {
-        history.clear()
-        _state.update { it.copy(history = emptyList()) }
+    fun reset() {
+        checkJob?.cancel()
+        _state.update { it.copy(phase = if (Engine.ready) Phase.IDLE else Phase.STARTING, url = "", info = null, error = null) }
     }
 
+    // ------------------------------------------------------------ settings
     fun updateEngine() {
         if (_state.value.updating) return
         _state.update { it.copy(updating = true) }
@@ -181,5 +220,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun removeCookies() {
         Engine.clearCookies(ctx)
         _state.update { it.copy(hasCookies = false, notice = "cookies.txt dihapus") }
+    }
+
+    companion object {
+        fun formatsFor(info: MediaInfo): List<Fmt> = when (info.kind) {
+            MediaKind.VIDEO -> Fmt.entries.toList()
+            MediaKind.AUDIO -> listOf(Fmt.MP3, Fmt.M4A, Fmt.ASLI)
+            MediaKind.IMAGE -> listOf(Fmt.ASLI)
+        }
+
+        fun qualitiesFor(info: MediaInfo, fmt: Fmt): List<String> = when {
+            fmt == Fmt.MP4 && info.platform != Platform.THREADS -> listOf("best") + info.heights.map { it.toString() }
+            fmt == Fmt.MP3 -> Engine.MP3_RATES.map { it.toString() }
+            else -> emptyList()
+        }
     }
 }

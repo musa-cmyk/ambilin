@@ -40,6 +40,7 @@ PLATFORMS = [
     ("tiktok", "TikTok", r"(tiktok\.com)"),
     ("instagram", "Instagram", r"(instagram\.com|instagr\.am)"),
     ("facebook", "Facebook", r"(facebook\.com|fb\.watch|fb\.com)"),
+    ("x", "X", r"(^|[/.])(twitter|x)\.com/|//t\.co/"),
     ("pinterest", "Pinterest", r"(pinterest\.[a-z.]+|pin\.it)"),
     ("telegram", "Telegram", r"(t\.me|telegram\.me|telegram\.dog)"),
 ]

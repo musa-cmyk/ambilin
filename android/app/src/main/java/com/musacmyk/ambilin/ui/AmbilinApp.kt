@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,16 +26,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,7 +50,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,7 +63,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,19 +70,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.musacmyk.ambilin.DownloadTask
+import com.musacmyk.ambilin.Engine
 import com.musacmyk.ambilin.Fmt
 import com.musacmyk.ambilin.HistoryItem
 import com.musacmyk.ambilin.MainViewModel
 import com.musacmyk.ambilin.MediaInfo
+import com.musacmyk.ambilin.MediaKind
 import com.musacmyk.ambilin.Phase
 import com.musacmyk.ambilin.Platform
+import com.musacmyk.ambilin.TaskStatus
 import com.musacmyk.ambilin.UiState
 
 private val PLATFORM_DOT = mapOf(
     Platform.YOUTUBE to Color(0xFFD6322B),
-    Platform.TIKTOK to Color(0xFF111111),
+    Platform.TIKTOK to Color(0xFFFE2C55),
     Platform.INSTAGRAM to Color(0xFFC13584),
     Platform.FACEBOOK to Color(0xFF1D64D8),
+    Platform.X to Color(0xFF111111),
+    Platform.THREADS to Color(0xFF8A8A8A),
     Platform.PINTEREST to Color(0xFFC8232C),
     Platform.TELEGRAM to Color(0xFF2AA3D8),
 )
@@ -93,20 +96,14 @@ private val PLATFORM_DOT = mapOf(
 @Composable
 fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
     val s by vm.state.collectAsState()
+    val tasks by vm.tasks.collectAsState()
+    val history by vm.history.collectAsState()
     val snack = remember { SnackbarHostState() }
     var showSettings by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     LaunchedEffect(s.notice) {
         s.notice?.let { snack.showSnackbar(it); vm.clearNotice() }
-    }
-
-    // Keep the screen awake while a download runs, so the phone doesn't pause it.
-    val view = LocalView.current
-    val busy = s.phase == Phase.DOWNLOADING
-    DisposableEffect(busy) {
-        view.keepScreenOn = busy
-        onDispose { view.keepScreenOn = false }
     }
 
     Scaffold(
@@ -124,17 +121,28 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
         ) {
             item { Header(onSettings = { showSettings = true }) }
             item { Platforms(Platform.of(s.url)) }
+            s.clipLink?.let { link -> item { ClipBanner(link, vm) } }
             item { InputCard(s, vm) }
-            if (s.phase == Phase.DONE && s.result != null) {
-                item { DoneCard(s, vm, context) }
+            if (tasks.isNotEmpty()) {
+                item {
+                    SectionHeader("Antrean", if (tasks.any { !it.active }) "Bersihkan yang selesai" else null, vm::clearFinished)
+                }
+                item {
+                    Panel(padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                        tasks.asReversed().forEachIndexed { i, t ->
+                            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            TaskRow(t, vm, context)
+                        }
+                    }
+                }
             }
-            item { HistoryHeader(hasItems = s.history.isNotEmpty(), onClear = vm::clearHistory) }
-            if (s.history.isEmpty()) {
+            item { SectionHeader("Riwayat", if (history.isNotEmpty()) "Hapus riwayat" else null, vm::clearHistory) }
+            if (history.isEmpty()) {
                 item { Text("Belum ada unduhan.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) }
             } else {
                 item {
                     Panel(padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                        s.history.forEachIndexed { i, h ->
+                        history.forEachIndexed { i, h ->
                             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             HistoryRow(h) { openUri(context, Uri.parse(h.uri), h.mime) }
                         }
@@ -206,9 +214,26 @@ private fun Panel(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = tint,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
         Column(Modifier.padding(padding)) { content() }
+    }
+}
+
+@Composable
+private fun ClipBanner(link: String, vm: MainViewModel) {
+    Panel(tint = MaterialTheme.colorScheme.primaryContainer, padding = PaddingValues(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Link ${Platform.of(link).label} di clipboard", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(link, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = vm::acceptClip) { Text("Cek") }
+            IconButton(onClick = vm::dismissClip) {
+                Icon(Icons.Filled.Close, contentDescription = "Abaikan", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -217,19 +242,20 @@ private fun InputCard(s: UiState, vm: MainViewModel) {
     val clipboard = LocalClipboardManager.current
     val checking = s.phase == Phase.CHECKING
     val starting = s.phase == Phase.STARTING
-    val locked = s.phase == Phase.DOWNLOADING
+    val links = s.links
 
     Panel {
         OutlinedTextField(
             value = s.url,
             onValueChange = vm::setUrl,
-            placeholder = { Text("https://…") },
-            singleLine = true,
-            enabled = !locked,
+            placeholder = { Text("https://…  (bisa beberapa link sekaligus)") },
+            maxLines = 4,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { vm.check() }),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Default),
+            trailingIcon = if (s.url.isNotEmpty()) {
+                { IconButton(onClick = vm::reset) { Icon(Icons.Filled.Close, contentDescription = "Kosongkan") } }
+            } else null,
             colors = OutlinedTextFieldDefaults.colors(
                 unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                 focusedContainerColor = MaterialTheme.colorScheme.background,
@@ -241,17 +267,17 @@ private fun InputCard(s: UiState, vm: MainViewModel) {
             OutlinedButton(
                 onClick = {
                     val text = clipboard.getText()?.text.orEmpty()
-                    val link = Regex("https?://\\S+").find(text)?.value ?: text.trim()
-                    vm.setUrl(link)
-                    if (link.startsWith("http")) vm.check()
+                    val found = Engine.links(text)
+                    vm.setUrl(if (found.isEmpty()) text.trim() else found.joinToString("\n"))
+                    if (found.size == 1) vm.check()
                 },
-                enabled = !locked && !checking && !starting,
+                enabled = !checking,
                 modifier = Modifier.weight(1f).height(48.dp),
                 shape = RoundedCornerShape(12.dp),
             ) { Text("Tempel") }
             Button(
                 onClick = vm::check,
-                enabled = !locked && !checking && !starting,
+                enabled = !checking && !starting && links.size <= 1,
                 modifier = Modifier.weight(1.4f).height(48.dp),
                 shape = RoundedCornerShape(12.dp),
             ) {
@@ -270,12 +296,14 @@ private fun InputCard(s: UiState, vm: MainViewModel) {
                 Text("Menyiapkan mesin unduh (hanya lama saat pertama kali)…", fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        } else {
+        } else if (links.size <= 1) {
             Text(
-                "Tips: di TikTok/IG/YouTube tekan Bagikan → Ambilin, link langsung masuk.",
-                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                "Tips: di TikTok/IG/YouTube/X tekan Bagikan → Ambilin. Saat ada link lain terbuka, link baru langsung masuk antrean.",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 18.sp,
             )
         }
+
+        if (links.size > 1) MultiLinks(links.size, vm)
 
         s.error?.let {
             Spacer(Modifier.height(12.dp))
@@ -286,10 +314,30 @@ private fun InputCard(s: UiState, vm: MainViewModel) {
         }
 
         val info = s.info
-        if (info != null && (s.phase == Phase.READY || s.phase == Phase.DOWNLOADING)) {
+        if (info != null && s.phase == Phase.READY) {
             Spacer(Modifier.height(16.dp))
             MediaHeader(info)
-            if (s.phase == Phase.READY) Options(s, info, vm) else Progress(s, vm)
+            Options(s, info, vm)
+        }
+    }
+}
+
+@Composable
+private fun MultiLinks(count: Int, vm: MainViewModel) {
+    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Text("$count link terdeteksi", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text("Semua dimasukkan ke antrean dan diunduh satu per satu.", fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.addAll(Fmt.MP4) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                    Text("Semua video MP4")
+                }
+                OutlinedButton(onClick = { vm.addAll(Fmt.MP3) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                    Text("Semua MP3")
+                }
+            }
         }
     }
 }
@@ -317,6 +365,7 @@ private fun MediaHeader(info: MediaInfo) {
                 if (info.uploader.isNotBlank()) add(info.uploader)
                 info.duration?.let { add(duration(it)) }
                 if (info.count > 1) add("${info.count} item")
+                if (info.kind == MediaKind.IMAGE) add("Foto")
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 tags.forEach {
@@ -365,20 +414,43 @@ private fun ChoiceGroup(items: List<Choice>, selected: String, onPick: (String) 
 
 @Composable
 private fun Options(s: UiState, info: MediaInfo, vm: MainViewModel) {
-    val formats = if (info.hasVideo) Fmt.entries.toList() else listOf(Fmt.MP3, Fmt.M4A, Fmt.ASLI)
+    val formats = MainViewModel.formatsFor(info)
     Label("Format")
-    ChoiceGroup(formats.map { Choice(it.name, it.label, it.note) }, s.format.name) { vm.setFormat(Fmt.valueOf(it)) }
+    ChoiceGroup(
+        formats.map {
+            if (it == Fmt.ASLI && info.kind == MediaKind.IMAGE) {
+                Choice(it.name, "Foto asli", if (info.count > 1) "${info.count} foto, dikemas ZIP" else "Resolusi asli")
+            } else {
+                val est = when (it) {
+                    Fmt.M4A -> info.sizes["m4a"]
+                    Fmt.ASLI -> info.sizes["best"]
+                    else -> null
+                }
+                Choice(it.name, it.label, est?.let { b -> "±" + size(b) } ?: it.note)
+            }
+        },
+        s.format.name,
+    ) { vm.setFormat(Fmt.valueOf(it)) }
 
-    val qualities = when (s.format) {
-        Fmt.MP4 -> listOf(Choice("best", "Terbaik", "Resolusi tertinggi")) + info.heights.map {
-            Choice(it.toString(), resLabel(it), if (it >= 1080) "HD" else if (it >= 720) "HD ringan" else "Hemat kuota")
+    val qualities = MainViewModel.qualitiesFor(info, s.format).map { q ->
+        when {
+            s.format == Fmt.MP3 -> Choice(q, "$q kbps", info.sizes["mp3_$q"]?.let { "±" + size(it) }
+                ?: when (q) { "320" -> "Terbaik"; "192" -> "Standar"; else -> "Hemat ruang" })
+            q == "best" -> Choice(q, "Terbaik", info.sizes["best"]?.let { "±" + size(it) } ?: "Resolusi tertinggi")
+            else -> {
+                val h = q.toInt()
+                Choice(q, resLabel(h), info.sizes[q]?.let { "±" + size(it) }
+                    ?: if (h >= 1080) "HD" else if (h >= 720) "HD ringan" else "Hemat kuota")
+            }
         }
-        Fmt.MP3 -> listOf(Choice("320", "320 kbps", "Terbaik"), Choice("192", "192 kbps", "Standar"), Choice("128", "128 kbps", "Hemat ruang"))
-        else -> emptyList()
     }
     if (qualities.isNotEmpty()) {
         Label(if (s.format == Fmt.MP3) "Kualitas audio" else "Kualitas video")
         ChoiceGroup(qualities, s.quality, vm::setQuality)
+    }
+    if (info.sizes.isNotEmpty()) {
+        Text("Ukuran adalah perkiraan dan bisa sedikit berbeda.", fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     }
     Spacer(Modifier.height(18.dp))
     Button(
@@ -389,50 +461,58 @@ private fun Options(s: UiState, info: MediaInfo, vm: MainViewModel) {
 }
 
 @Composable
-private fun Progress(s: UiState, vm: MainViewModel) {
-    Spacer(Modifier.height(18.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(s.stage, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        s.progress?.let { Text("${it.toInt()}%", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    }
-    Spacer(Modifier.height(8.dp))
-    val p = s.progress
-    if (p == null) {
-        LinearProgressIndicator(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape))
-    } else {
-        LinearProgressIndicator(progress = { p / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape))
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Biarkan aplikasi terbuka sampai selesai.", fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        TextButton(onClick = vm::cancel) { Text("Batalkan") }
-    }
-}
-
-@Composable
-private fun DoneCard(s: UiState, vm: MainViewModel, context: Context) {
-    val r = s.result ?: return
-    Panel(tint = MaterialTheme.colorScheme.primaryContainer) {
-        Text("Selesai diunduh", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-        Spacer(Modifier.height(4.dp))
-        Text("${r.name} · ${size(r.size)}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Tersimpan di Download/Ambilin", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { openUri(context, r.uri, r.mime) }, shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f)) { Text("Buka") }
-            OutlinedButton(onClick = { shareUri(context, r.uri, r.mime) }, shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f)) { Text("Bagikan") }
-        }
-        TextButton(onClick = vm::again, contentPadding = PaddingValues(0.dp)) { Text("Unduh link lain") }
-    }
-}
-
-@Composable
-private fun HistoryHeader(hasItems: Boolean, onClear: () -> Unit) {
+private fun SectionHeader(title: String, action: String?, onAction: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-        Text("Riwayat", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-        if (hasItems) TextButton(onClick = onClear) { Text("Hapus riwayat") }
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        if (action != null) TextButton(onClick = onAction) { Text(action) }
+    }
+}
+
+@Composable
+private fun TaskRow(t: DownloadTask, vm: MainViewModel, context: Context) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                if (t.thumbnail != null) {
+                    AsyncImage(model = t.thumbnail, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize())
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(t.title.ifBlank { t.url }, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                val status = when (t.status) {
+                    TaskStatus.RUNNING -> t.stage + (t.progress?.let { " ${it.toInt()}%" } ?: "")
+                    TaskStatus.DONE -> "Selesai · " + (t.result?.let { size(it.size) } ?: "")
+                    TaskStatus.FAILED -> t.error ?: "Gagal"
+                    else -> t.stage
+                }
+                Text("${t.platform.label} · ${t.label} · $status", fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = if (t.status == TaskStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (t.status == TaskStatus.RUNNING) {
+            Spacer(Modifier.height(8.dp))
+            val p = t.progress
+            if (p == null) LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
+            else LinearProgressIndicator(progress = { p / 100f }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
+        }
+        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            when (t.status) {
+                TaskStatus.QUEUED, TaskStatus.RUNNING -> TextButton(onClick = { vm.cancelTask(t.id) }) { Text("Batalkan") }
+                TaskStatus.DONE -> t.result?.let { r ->
+                    TextButton(onClick = { shareUri(context, r.uri, r.mime) }) { Text("Bagikan") }
+                    TextButton(onClick = { openUri(context, r.uri, r.mime) }) { Text("Buka") }
+                }
+                TaskStatus.FAILED, TaskStatus.CANCELLED -> {
+                    TextButton(onClick = { vm.removeTask(t.id) }) { Text("Hapus") }
+                    TextButton(onClick = { vm.retryTask(t.id) }) { Text("Ulangi") }
+                }
+            }
+        }
     }
 }
 
@@ -470,7 +550,7 @@ private fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () ->
                     Text(if (s.updating) "Memperbarui…" else "Perbarui mesin")
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text("Login (Instagram/Facebook)", fontWeight = FontWeight.SemiBold)
+                Text("Login (Instagram/Facebook/X)", fontWeight = FontWeight.SemiBold)
                 Text(
                     "Untuk konten yang butuh login, impor file cookies.txt dari browser laptop " +
                         "(ekstensi \"Get cookies.txt LOCALLY\"). Isinya setara akses akun: jangan dibagikan.",

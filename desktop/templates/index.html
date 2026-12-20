@@ -93,6 +93,7 @@
     <span class="pf" data-p="tiktok"><i style="background:#111"></i>TikTok</span>
     <span class="pf" data-p="instagram"><i style="background:#c13584"></i>Instagram</span>
     <span class="pf" data-p="facebook"><i style="background:#1d64d8"></i>Facebook</span>
+    <span class="pf" data-p="x"><i style="background:#111"></i>X</span>
     <span class="pf" data-p="pinterest"><i style="background:#c8232c"></i>Pinterest</span>
     <span class="pf" data-p="telegram"><i style="background:#2aa3d8"></i>Telegram</span>
   </div>
@@ -200,7 +201,7 @@ async function api(path, body){
 
 function detect(url){
   const map = [["youtube",/youtube\.com|youtu\.be/i],["tiktok",/tiktok\.com/i],["instagram",/instagram\.com|instagr\.am/i],
-    ["facebook",/facebook\.com|fb\.watch|fb\.com/i],["pinterest",/pinterest\.|pin\.it/i],["telegram",/t\.me|telegram\./i]];
+    ["facebook",/facebook\.com|fb\.watch|fb\.com/i],["x",/(^|[\/.])(twitter|x)\.com\/|\/\/t\.co\//i],["pinterest",/pinterest\.|pin\.it/i],["telegram",/t\.me|telegram\./i]];
   const f = map.find(([,re])=>re.test(url)); return f?f[0]:null;
 }
 $("#url").addEventListener("input", e=>{

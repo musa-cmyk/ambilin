@@ -8,6 +8,7 @@ import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -47,6 +48,7 @@ class LoginActivity : ComponentActivity() {
     private var web: WebView? = null
     private var loaded by mutableIntStateOf(0)
     private var problem by mutableStateOf<String?>(null)
+    private var failedUrl: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,10 +72,21 @@ class LoginActivity : ComponentActivity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     request.url.scheme != "https" && request.url.scheme != "http"
 
-                override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { problem = null }
+                override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                    if (url != failedUrl) problem = null
+                }
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                    if (request.isForMainFrame) problem = "Halaman gagal dimuat (${error.description}). Periksa internet, lalu tekan Muat ulang."
+                    if (!request.isForMainFrame || problem != null) return
+                    failedUrl = request.url.toString()
+                    problem = "Halaman gagal dimuat (${error.description}). Periksa internet, lalu tekan Muat ulang."
+                }
+
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                    if (!request.isForMainFrame) return
+                    failedUrl = request.url.toString()
+                    problem = "${site.label} sedang menolak permintaan (kode ${response.statusCode}). " +
+                        "Tunggu beberapa menit atau ganti jaringan (Wi-Fi/data seluler), lalu tekan Muat ulang."
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -99,7 +112,7 @@ class LoginActivity : ComponentActivity() {
                                 Text("Setelah masuk, tekan Selesai. Kata sandi tidak disimpan.",
                                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            TextButton(onClick = { view.loadUrl(site.loginUrl) }) { Text("Muat ulang") }
+                            TextButton(onClick = { failedUrl = null; problem = null; view.loadUrl(site.loginUrl) }) { Text("Muat ulang") }
                             Button(onClick = { done(site) }, shape = RoundedCornerShape(10.dp)) { Text("Selesai") }
                         }
                     }

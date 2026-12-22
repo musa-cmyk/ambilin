@@ -43,7 +43,7 @@ data class UiState(
     val picked: Set<Int> = emptySet(),
     val tab: Int = 0,
     // Settings
-    val logins: Map<Logins.Site, Boolean> = emptyMap(),
+    val logins: Map<Logins.Site, Logins.Status> = emptyMap(),
     val defaultFormat: String = "terakhir",
     val defaultQuality: String = "best",
     val wifiOnly: Boolean = false,
@@ -76,11 +76,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         DownloadQueue.init(app)
         refreshLogins()
+        viewModelScope.launch { Logins.changes.collect { refreshLogins() } }
         Standar.init(app)
         Diagnostik.init(app) {
             mapOf(
                 "yt-dlp" to _state.value.engineVersion.ifBlank { "?" },
-                "Login" to _state.value.logins.filterValues { it }.keys.joinToString { it.label }.ifBlank { "-" },
+                "Login" to _state.value.logins.filterValues { it != Logins.Status.OUT }.keys.joinToString { it.label }.ifBlank { "-" },
                 "Antrean" to DownloadQueue.tasks.value.groupingBy { it.status.name }.eachCount().toString(),
             )
         }
@@ -343,6 +344,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeCookies() {
+        Logins.Site.entries.forEach { Logins.logout(ctx, it) }
         Engine.clearCookies(ctx)
         Web.loadCookies(ctx)
         refreshLogins()
@@ -352,9 +354,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshLogins() {
         Web.loadCookies(ctx)
         _state.update {
-            it.copy(logins = Logins.Site.entries.associateWith { s -> Logins.isLoggedIn(ctx, s) }, hasCookies = Engine.hasCookies(ctx))
+            it.copy(logins = Logins.Site.entries.associateWith { s -> Logins.status(ctx, s) }, hasCookies = Engine.hasCookies(ctx))
         }
     }
+
+    fun dismissEnded(site: Logins.Site) = Logins.dismissEnded(ctx, site)
 
     fun logout(site: Logins.Site) {
         Logins.logout(ctx, site)

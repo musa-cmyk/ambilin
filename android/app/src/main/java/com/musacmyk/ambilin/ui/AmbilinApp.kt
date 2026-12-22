@@ -73,6 +73,7 @@ import coil.compose.AsyncImage
 import com.musacmyk.ambilin.DownloadTask
 import com.musacmyk.ambilin.Engine
 import com.musacmyk.ambilin.Fmt
+import com.musacmyk.ambilin.Logins
 import com.musacmyk.ambilin.MainViewModel
 import com.musacmyk.ambilin.MediaInfo
 import com.musacmyk.ambilin.MediaKind
@@ -120,6 +121,7 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
         s.notice?.let { snack.showSnackbar(it); vm.clearNotice() }
     }
 
+    val login = rememberLogin(vm)
     val rs = rememberResultsState()
     val loader = rememberVideoLoader()
     ResultsEffects(history, rs, vm)
@@ -145,6 +147,9 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
                 resultsGrid(history, rs, loader, context, vm)
             } else {
                 full { Platforms(Platform.of(s.url)) }
+                s.logins.filterValues { it == Logins.Status.ENDED }.keys.forEach { site ->
+                    full { LoginEndedBanner(site, onLogin = { login(site) }, onDismiss = { vm.dismissEnded(site) }) }
+                }
                 s.clipLink?.let { link -> full { ClipBanner(link, vm) } }
                 full { InputCard(s, vm) }
                 if (tasks.isNotEmpty()) {
@@ -258,6 +263,24 @@ private fun ClipBanner(link: String, vm: MainViewModel) {
             }
             TextButton(onClick = vm::acceptClip) { Text("Cek") }
             IconButton(onClick = vm::dismissClip) {
+                Icon(Icons.Filled.Close, contentDescription = "Abaikan", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoginEndedBanner(site: Logins.Site, onLogin: () -> Unit, onDismiss: () -> Unit) {
+    Panel(tint = MaterialTheme.colorScheme.errorContainer, padding = PaddingValues(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Login ${site.label} mungkin berakhir", fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onErrorContainer)
+                Text("Masuk lagi supaya konten yang butuh login bisa diunduh.", fontSize = 12.sp, lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = onLogin) { Text("Masuk lagi") }
+            IconButton(onClick = onDismiss) {
                 Icon(Icons.Filled.Close, contentDescription = "Abaikan", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

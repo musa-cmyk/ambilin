@@ -41,6 +41,9 @@ data class ReleaseInfo(
     val downloadUrl: String,
     val pageUrl: String,
     val date: String,
+    val size: Long = 0L,
+    /** Checksum GitHub publishes for the APK (null when it gives none). */
+    val sha256: String? = null,
 )
 
 data class StandarState(
@@ -85,6 +88,7 @@ object Standar {
         }
         applyCache()
         _state.update { it.copy(showNudge = shouldNudge()) }
+        if (_state.value.update == null) scope.launch { Updater.clean(app) }
         refresh(force = false)
     }
 
@@ -198,6 +202,8 @@ object Standar {
             downloadUrl = pick?.str("browser_download_url") ?: page,
             pageUrl = page,
             date = o.str("published_at")?.take(10).orEmpty(),
+            size = pick?.optLong("size") ?: 0L,
+            sha256 = pick?.str("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase(),
         )
     }
 

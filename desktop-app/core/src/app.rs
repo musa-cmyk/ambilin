@@ -152,6 +152,9 @@ impl App {
                         if let Some(a) = body["auto_clip"].as_bool() {
                             m.insert("auto_clip".into(), json!(a));
                         }
+                        if let Some(t) = body["theme"].as_str().filter(|t| ["ikut", "terang", "gelap"].contains(t)) {
+                            m.insert("theme".into(), json!(t));
+                        }
                         if let Some(c) = body["cookies_browser"].as_str() {
                             if ["", "firefox", "edge", "chrome", "brave", "opera"].contains(&c) {
                                 m.insert("cookies_browser".into(), json!(c));

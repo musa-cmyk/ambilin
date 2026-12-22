@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Emulator check: auto-detected login, ended-session reminder, in-app update, login kept after the update.
+Usage: alur.py <old-signed-apk> <out-dir>. Uses a made-up session cookie, no real account."""
+import json, os, re, subprocess, sys, time, urllib.request
+import websocket
+
+APK, OUT = sys.argv[1], sys.argv[2]
+PKG = "com.musacmyk.ambilin"
+FILES = f"/data/data/{PKG}/files"
+os.makedirs(OUT, exist_ok=True)
+fails = []
+
+def sh(*a, timeout=120):
+    return subprocess.run(["adb", *a], capture_output=True, text=True, timeout=timeout, errors="replace").stdout
+def shell(c): return sh("shell", c)
+def shot(n):
+    with open(f"{OUT}/{n}.png", "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f)
+def ui():
+    shell("uiautomator dump /sdcard/u.xml"); return sh("exec-out", "cat", "/sdcard/u.xml")
+def find(text):
+    m = re.search(r'(?:text|content-desc)="[^"]*' + re.escape(text) + r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', ui())
+    return m and ((int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2)
+def wait(text, sec=30):
+    end = time.time() + sec
+    while time.time() < end:
+        p = find(text)
+        if p: return p
+        time.sleep(1)
+def tap(text, sec=30):
+    p = wait(text, sec)
+    if p: shell(f"input tap {p[0]} {p[1]}")
+    return bool(p)
+def check(name, ok, extra=""):
+    print(("LULUS " if ok else "GAGAL ") + name, extra, flush=True)
+    if not ok: fails.append(name)
+def top(): return shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity'").strip()
+def cookies(): return shell(f"cat {FILES}/cookies.txt")
+def version(): return re.search(r"versionName=(\S+)", shell(f"dumpsys package {PKG}") or "versionName=?")[1]
+
+sh("root"); time.sleep(5); sh("wait-for-device")
+shell("settings put global hide_error_dialogs 1")
+sh("uninstall", PKG); print(sh("install", APK, timeout=400))
+shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+shell(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
+print("versi awal", version())
+
+# 1. Login page closes by itself once a session exists
+shell(f"am start -n {PKG}/.LoginActivity --es site INSTAGRAM"); time.sleep(25)
+check("layar login terbuka dan tidak menutup sebelum masuk", "LoginActivity" in top(), top())
+pid = shell(f"pidof {PKG}").strip()
+sh("forward", "tcp:9333", f"localabstract:webview_devtools_remote_{pid}")
+page = [t for t in json.load(urllib.request.urlopen("http://127.0.0.1:9333/json")) if t["type"] == "page"][0]
+ws = websocket.create_connection(page["webSocketDebuggerUrl"], suppress_origin=True)
+ws.send(json.dumps({"id": 1, "method": "Network.setCookie", "params": {
+    "name": "sessionid", "value": "sesi-uji-bukan-asli", "domain": ".instagram.com", "path": "/", "secure": True, "httpOnly": True,
+    "expires": time.time() + 86400 * 30}}))
+print("setCookie", ws.recv()); time.sleep(8); ws.close()
+check("layar login menutup sendiri", "LoginActivity" not in top(), top())
+check("sesi tersimpan", "sessionid" in cookies())
+
+# 2. Session gone -> reminder with "Masuk lagi"
+shell(f"cp {FILES}/cookies.txt /data/local/tmp/c.txt")
+shell(f"am force-stop {PKG}"); shell(f"am start -n {PKG}/.MainActivity"); time.sleep(12)
+check("tidak ada pengingat saat login aktif", not find("mungkin berakhir"))
+shell(f"am force-stop {PKG}"); shell(f"sed -i '/sessionid/d' {FILES}/cookies.txt")
+shell(f"am start -n {PKG}/.MainActivity"); time.sleep(12)
+check("pengingat sesi berakhir tampil", bool(wait("mungkin berakhir", 15))); shot("1-sesi-berakhir")
+shell(f"am force-stop {PKG}"); shell(f"cat /data/local/tmp/c.txt > {FILES}/cookies.txt")
+
+# 3. Update from inside the app
+shell(f"am start -n {PKG}/.MainActivity"); time.sleep(12)
+tap("Notifikasi"); check("tombol Perbarui sekarang", bool(wait("Perbarui sekarang", 30))); shot("2-lonceng")
+tap("Perbarui sekarang"); time.sleep(1); shot("3-mengunduh")
+ready = None; end = time.time() + 240
+while time.time() < end and not ready:
+    x = ui()  # only the system installer's own window counts, not the "Update" label in our panel
+    ready = next((b for b in ("Update", "Install") if "packageinstaller" in x and re.search(rf'text="{b}"', x)), None); time.sleep(1)
+shot("4-pemasang")
+check("pemasang Android terbuka", bool(ready), top())
+if ready:
+    m = re.search(rf'text="{ready}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', ui())
+    if m: shell(f"input tap {(int(m[1])+int(m[3]))//2} {(int(m[2])+int(m[4]))//2}")
+end = time.time() + 120
+while time.time() < end and version() == "1.0.1": time.sleep(3)
+shot("5-setelah-update")
+check("versi naik", version() != "1.0.1", version())
+check("login tetap ada setelah update", "sessionid" in cookies())
+shell("logcat -d | grep -E 'FATAL|AndroidRuntime: ' | tail -20")
+print(shell("logcat -d | grep -A12 'FATAL EXCEPTION' | tail -40"))
+print("HASIL:", "SEMUA LULUS" if not fails else "GAGAL: " + ", ".join(fails))
+sys.exit(1 if fails else 0)

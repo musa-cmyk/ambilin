@@ -17,7 +17,7 @@ for s in INSTAGRAM FACEBOOK X; do
   adb shell uiautomator dump /sdcard/u.xml && adb exec-out cat /sdcard/u.xml | grep -o 'text="[^"]\+"' | head -25 > "$OUT/$L-$s.txt"
   echo "=== $L $s"; cat "$OUT/$L-$s.txt"
 done
-adb logcat -d | grep -iE "chromium|AndroidRuntime" | tail -40 > "$OUT/$L-log.txt"
+adb logcat -d | grep -iE "chromium|AndroidRuntime|am_crash|FATAL|ANR in|ambilin.*died" | tail -70 > "$OUT/$L-log.txt"
 if [ "$L" = baru ]; then
   adb shell am force-stop $PKG
   adb shell am start -n $PKG/.MainActivity; sleep 20

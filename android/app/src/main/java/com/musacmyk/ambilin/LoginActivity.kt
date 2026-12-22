@@ -96,7 +96,7 @@ class LoginActivity : ComponentActivity() {
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text("Login ${site.label}", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                                Text("Masuk seperti biasa, lalu tekan Selesai. Kata sandi tidak disimpan Ambilin.",
+                                Text("Setelah masuk, tekan Selesai. Kata sandi tidak disimpan.",
                                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             TextButton(onClick = { view.loadUrl(site.loginUrl) }) { Text("Muat ulang") }

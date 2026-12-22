@@ -5,6 +5,8 @@ set -x
 APK="$1"; L="$2"; OUT="$GITHUB_WORKSPACE/shots"; mkdir -p "$OUT"
 PKG=com.musacmyk.ambilin
 adb root; sleep 5; adb wait-for-device
+adb shell settings put global hide_error_dialogs 1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
 adb uninstall $PKG || true
 adb install -r "$APK"
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true

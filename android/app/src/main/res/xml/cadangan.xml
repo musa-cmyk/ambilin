@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Logins never leave the phone: cookies.txt and the login browser's own data stay out of backups. -->
+<full-backup-content>
+    <exclude domain="file" path="cookies.txt" />
+    <exclude domain="root" path="app_webview" />
+</full-backup-content>

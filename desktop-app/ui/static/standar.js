@@ -176,6 +176,8 @@
       right.style.cssText = "display:flex;gap:8px";
       const settings = $("#btnSettings");
       header.appendChild(right);
+      const theme = $("#btnTheme");
+      if (theme) right.appendChild(theme);
       right.appendChild(bell);
       if (settings) right.appendChild(settings);
     }

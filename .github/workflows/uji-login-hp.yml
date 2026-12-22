@@ -1,11 +1,11 @@
-name: Uji layar login HP (emulator)
+name: Uji HP di emulator
 
-# Manual check: opens the real Instagram/Facebook/X login pages in an Android emulator
-# with the released APK and with this branch, and keeps the screenshots.
+# Runs on demand or on uji/** branches. In an Android emulator: login closes by itself, ended-session
+# reminder, in-app update to the latest release, and the login surviving that update.
 on:
   workflow_dispatch:
   push:
-    branches: [ "feat/login-hp" ]
+    branches: [ "uji/**" ]
 
 permissions:
   contents: read
@@ -20,13 +20,16 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
-      - name: Build
+      - name: Build versi lama (1.0.1) dengan kunci tetap
         working-directory: android
-        run: chmod +x gradlew && ./gradlew :app:assembleRelease -PbuildNumber=9999
-      - name: APK rilis sekarang
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download v1.0.34 -p 'Ambilin-HP-universal-*.apk' -O lama.apk
+          KS: ${{ secrets.AMBILIN_KEYSTORE_B64 }}
+          AMBILIN_KEY_PASS: ${{ secrets.AMBILIN_KEY_PASS }}
+        run: |
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/ambilin.p12"
+          export AMBILIN_KEYSTORE="$RUNNER_TEMP/ambilin.p12"
+          chmod +x gradlew && ./gradlew :app:assembleRelease -PbuildNumber=1
+      - run: pip install -q websocket-client pillow
       - name: Aktifkan KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -38,13 +41,11 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: |
-            bash android/uji/login.sh lama.apk lama
-            bash android/uji/login.sh android/app/build/outputs/apk/release/app-universal-release.apk baru
+          disk-size: 6000M
+          script: python3 android/uji/alur.py android/app/build/outputs/apk/release/app-x86_64-release.apk shots
       - name: Cetak tangkapan layar kecil ke log
         if: always()
         run: |
-          pip install -q pillow
           python3 - <<'PY'
           import glob, base64, io, os
           from PIL import Image
@@ -54,8 +55,6 @@ jobs:
               t = base64.b64encode(b.getvalue()).decode()
               n = os.path.basename(f)
               for i in range(0, len(t), 3000): print(f"IMG|{n}|{i//3000}|{t[i:i+3000]}")
-          for f in sorted(glob.glob("shots/*-log.txt")):
-              print("LOG", f); print(open(f, errors="replace").read()[-7000:])
           PY
       - uses: actions/upload-artifact@v4
         if: always()

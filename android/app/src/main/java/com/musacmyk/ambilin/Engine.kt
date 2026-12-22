@@ -155,7 +155,7 @@ object Engine {
             Diagnostik.log("yt-dlp", "Cek $url → " + rawTail(e.message))
             // Photo posts make yt-dlp fail ("no video formats"); try reading the photos instead.
             Photos.fetch(url)?.let { return it.toInfo(url) }
-            throw EngineException(friendly(e.message))
+            throw EngineException(friendly(e.message, Logins.noteLoginError(context, url, e.message)))
         }
         val json = try {
             JSONObject(out.substring(out.indexOf('{')))
@@ -380,7 +380,7 @@ object Engine {
             throw e
         } catch (e: Exception) {
             Diagnostik.log("yt-dlp", "Unduh ${sources.first()} (${fmt.name} $quality) → " + rawTail(e.message))
-            throw EngineException(friendly(e.message))
+            throw EngineException(friendly(e.message, Logins.noteLoginError(context, sources.first(), e.message)))
         }
         return finishedFiles(workDir)
     }
@@ -437,13 +437,16 @@ object Engine {
         raw.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("[debug]") }
             .takeLast(4).joinToString(" | ").take(800)
 
-    fun friendly(raw: String?): String {
+    /** [ended]: the login that was sent along but no longer seems to be accepted. */
+    fun friendly(raw: String?, ended: Logins.Site? = null): String {
         val msg = (raw ?: "").lines().lastOrNull { it.contains("ERROR") } ?: raw.orEmpty()
         val clean = msg.replace(Regex("\u001B\\[[0-9;]*m"), "").replace("ERROR: ", "").trim()
         val low = clean.lowercase()
         return when {
+            ended != null ->
+                "Login ${ended.label} mungkin sudah berakhir. Masuk lagi, lalu tekan Ulangi. (Akun privat yang tidak Anda ikuti tetap tidak bisa.)"
             "login" in low || "cookies" in low || "rate-limit" in low || "private" in low || "authenticat" in low ->
-                "Konten ini butuh login atau sedang dibatasi platform. Impor cookies.txt di Pengaturan, atau coba lagi nanti."
+                "Konten ini butuh login atau sedang dibatasi platform. Masuk dulu di Pengaturan → Akun, atau coba lagi nanti."
             "unsupported url" in low -> "Link ini belum didukung. Pastikan link mengarah ke satu postingan/video."
             "no video" in low -> "Tidak ada video di link ini (mungkin postingan foto)."
             "unable to download" in low || "timed out" in low || "resolve" in low || "network" in low ->

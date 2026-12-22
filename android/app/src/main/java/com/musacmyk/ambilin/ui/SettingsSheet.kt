@@ -40,7 +40,7 @@ import com.musacmyk.ambilin.UiState
 @Composable
 internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -> Unit, onOpenNotif: () -> Unit, onSupport: () -> Unit, onAbout: () -> Unit, onReport: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
-    val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.refreshLogins() }
+    val login = rememberLogin(vm)
 
     AlertDialog(
         onDismissRequest = onClose,
@@ -57,22 +57,32 @@ internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -
                 Section("Akun")
                 Note("Untuk konten yang hanya bisa dilihat setelah login. Anda masuk di halaman resmi platformnya; Ambilin tidak menyimpan kata sandi.")
                 Logins.Site.entries.forEach { site ->
-                    val on = s.logins[site] == true
+                    val status = s.logins[site] ?: Logins.Status.OUT
+                    val on = status == Logins.Status.IN
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.weight(1f)) {
                             Text(site.label, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Text(if (on) "Sudah login" else "Belum login", fontSize = 12.sp,
-                                color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                when (status) {
+                                    Logins.Status.IN -> "Sudah login"
+                                    Logins.Status.ENDED -> "Login mungkin berakhir"
+                                    Logins.Status.OUT -> "Belum login"
+                                },
+                                fontSize = 12.sp,
+                                color = when (status) {
+                                    Logins.Status.IN -> MaterialTheme.colorScheme.primary
+                                    Logins.Status.ENDED -> MaterialTheme.colorScheme.error
+                                    Logins.Status.OUT -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
                         }
                         if (on) {
                             TextButton(onClick = { vm.logout(site) }) { Text("Keluar") }
                         } else {
-                            OutlinedButton(
-                                onClick = {
-                                    login.launch(Intent(context, LoginActivity::class.java).putExtra(LoginActivity.EXTRA_SITE, site.name))
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                            ) { Text("Masuk") }
+                            if (status == Logins.Status.ENDED) TextButton(onClick = { vm.logout(site) }) { Text("Keluar") }
+                            OutlinedButton(onClick = { login(site) }, shape = RoundedCornerShape(10.dp)) {
+                                Text(if (status == Logins.Status.ENDED) "Masuk lagi" else "Masuk")
+                            }
                         }
                     }
                 }
@@ -147,6 +157,16 @@ internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -
         confirmButton = { TextButton(onClick = onClose) { Text("Tutup") } },
         containerColor = MaterialTheme.colorScheme.surface,
     )
+}
+
+/** Opens the platform's login page; the login state refreshes when it closes. */
+@Composable
+internal fun rememberLogin(vm: MainViewModel): (Logins.Site) -> Unit {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.refreshLogins() }
+    return { site ->
+        launcher.launch(Intent(context, LoginActivity::class.java).putExtra(LoginActivity.EXTRA_SITE, site.name))
+    }
 }
 
 /** Inside a dialog the context is wrapped; this finds the screen behind it. */

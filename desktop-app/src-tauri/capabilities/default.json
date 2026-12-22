@@ -5,6 +5,7 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
+    "core:window:allow-set-theme",
     "notification:default",
     "clipboard-manager:allow-read-text"
   ]

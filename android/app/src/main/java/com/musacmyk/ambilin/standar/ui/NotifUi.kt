@@ -42,6 +42,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.musacmyk.ambilin.standar.ReleaseInfo
+import com.musacmyk.ambilin.standar.Updater
 import com.musacmyk.ambilin.standar.Announcement
 import com.musacmyk.ambilin.standar.Standar
 import com.musacmyk.ambilin.standar.StandarState
@@ -74,12 +83,7 @@ fun NotifPanel(s: StandarState, onClose: () -> Unit) {
                         body = update.notes.ifBlank { "Versi baru ${s.installedVersion.let { "(terpasang: v$it)" }}" },
                         date = update.date, unread = s.updateId !in s.read, highlight = true,
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { open(context, update.downloadUrl) }, shape = RoundedCornerShape(10.dp)) {
-                                Text("Unduh pembaruan")
-                            }
-                            TextButton(onClick = { open(context, update.pageUrl) }) { Text("Halaman rilis") }
-                        }
+                        UpdateActions(context, update)
                     }
                 }
                 s.announcements.forEach { a ->
@@ -116,6 +120,56 @@ fun NotifPanel(s: StandarState, onClose: () -> Unit) {
         confirmButton = { TextButton(onClick = { Standar.markAllRead(); onClose() }) { Text("Tutup") } },
         containerColor = MaterialTheme.colorScheme.surface,
     )
+}
+
+/** Download → check → install, without leaving the app. */
+@Composable
+private fun UpdateActions(context: Context, update: ReleaseInfo) {
+    val st by Updater.state.collectAsState()
+    var asked by remember { mutableStateOf(false) }
+    val direct = update.downloadUrl.endsWith(".apk", ignoreCase = true)
+    fun install(file: java.io.File) {
+        if (Updater.canInstall(context)) Updater.install(context, file)
+        else { asked = true; Updater.askPermission(context) }
+    }
+    // Opens the installer by itself once the file is ready.
+    LaunchedEffect(st) {
+        val s = st
+        if (s is Updater.State.Ready && Updater.canInstall(context)) Updater.install(context, s.file)
+    }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    when (val s = st) {
+        is Updater.State.Downloading -> {
+            Spacer(Modifier.size(8.dp))
+            LinearProgressIndicator({ s.percent / 100f }, Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Mengunduh… ${s.percent}%", fontSize = 13.sp, color = muted, modifier = Modifier.weight(1f))
+                TextButton(onClick = Updater::cancel) { Text("Batalkan") }
+            }
+        }
+        is Updater.State.Ready -> {
+            Text(
+                if (asked) "Izinkan \"Pasang aplikasi tidak dikenal\" untuk Ambilin, kembali ke sini, lalu tekan Pasang."
+                else "Pembaruan siap dipasang. Pengaturan, login, dan riwayat tetap tersimpan.",
+                fontSize = 13.sp, color = muted,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { install(s.file) }, shape = RoundedCornerShape(10.dp)) { Text("Pasang") }
+            }
+        }
+        else -> {
+            if (s is Updater.State.Failed) Text(s.message, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { if (direct) Updater.start(context, update) else open(context, update.pageUrl) },
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text("Perbarui sekarang" + if (direct && update.size > 0) " (${update.size / 1_048_576} MB)" else "")
+                }
+                TextButton(onClick = { open(context, update.pageUrl) }) { Text("Halaman rilis") }
+            }
+        }
+    }
 }
 
 @Composable

@@ -45,7 +45,7 @@ import com.musacmyk.ambilin.ui.Tema
 /** Shows the platform's own login page; "Selesai" stores the session for Ambilin's downloads. */
 class LoginActivity : ComponentActivity() {
     private var web: WebView? = null
-    private var progress by mutableIntStateOf(0)
+    private var loaded by mutableIntStateOf(0)
     private var problem by mutableStateOf<String?>(null)
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -77,7 +77,7 @@ class LoginActivity : ComponentActivity() {
                 }
             }
             webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView, newProgress: Int) { progress = newProgress }
+                override fun onProgressChanged(view: WebView, newProgress: Int) { loaded = newProgress }
             }
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -103,7 +103,7 @@ class LoginActivity : ComponentActivity() {
                             Button(onClick = { done(site) }, shape = RoundedCornerShape(10.dp)) { Text("Selesai") }
                         }
                     }
-                    if (progress < 100) LinearProgressIndicator({ progress / 100f }, Modifier.fillMaxWidth())
+                    if (loaded < 100) LinearProgressIndicator({ loaded / 100f }, Modifier.fillMaxWidth())
                     problem?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
                     }

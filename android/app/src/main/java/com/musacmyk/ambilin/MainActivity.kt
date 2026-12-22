@@ -8,12 +8,12 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import com.musacmyk.ambilin.ui.AmbilinApp
 import com.musacmyk.ambilin.ui.AmbilinTheme
+import com.musacmyk.ambilin.ui.Tema
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        Tema.start(this)
         DownloadService.ensureChannels(this)
         if (savedInstanceState == null) handleIntent(intent)
 

@@ -30,6 +30,11 @@ class Prefs(context: Context) {
         get() = p.getBoolean("bagikan_langsung", false)
         set(v) = p.edit().putBoolean("bagikan_langsung", v).apply()
 
+    /** "ikut" (follow the phone), "terang" or "gelap". */
+    var theme: String
+        get() = p.getString("tema", "ikut") ?: "ikut"
+        set(v) = p.edit().putString("tema", v).apply()
+
     companion object {
         fun onMeteredNetwork(context: Context): Boolean {
             val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false

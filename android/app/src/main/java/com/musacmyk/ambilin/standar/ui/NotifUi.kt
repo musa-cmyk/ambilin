@@ -159,8 +159,10 @@ private fun UpdateActions(context: Context, update: ReleaseInfo) {
         }
         else -> {
             if (s is Updater.State.Failed) Text(s.message, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Stacked: side by side they don't fit in the dialog on narrow phones.
+            Column {
                 Button(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     onClick = { if (direct) Updater.start(context, update) else open(context, update.pageUrl) },
                     shape = RoundedCornerShape(10.dp),
                 ) {

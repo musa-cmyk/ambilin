@@ -73,7 +73,8 @@ tap("Notifikasi"); check("tombol Perbarui sekarang", bool(wait("Perbarui sekaran
 tap("Perbarui sekarang"); time.sleep(1); shot("3-mengunduh")
 ready = None; end = time.time() + 240
 while time.time() < end and not ready:
-    ready = next((b for b in ("Update", "Install") if re.search(rf'text="{b}"', ui())), None); time.sleep(1)
+    x = ui()  # only the system installer's own window counts, not the "Update" label in our panel
+    ready = next((b for b in ("Update", "Install") if "packageinstaller" in x and re.search(rf'text="{b}"', x)), None); time.sleep(1)
 shot("4-pemasang")
 check("pemasang Android terbuka", bool(ready), top())
 if ready:

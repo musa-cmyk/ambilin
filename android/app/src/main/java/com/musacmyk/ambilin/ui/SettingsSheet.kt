@@ -1,5 +1,6 @@
 package com.musacmyk.ambilin.ui
 
+import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -77,6 +78,18 @@ internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -
                 }
 
                 Divider()
+                Section("Tampilan")
+                ChoiceGroup(
+                    listOf(
+                        Choice(Tema.IKUT, "Ikuti HP", ""),
+                        Choice(Tema.TERANG, "Terang", ""),
+                        Choice(Tema.GELAP, "Gelap", ""),
+                    ),
+                    Tema.mode,
+                    { Tema.set(context.findActivity(), com.musacmyk.ambilin.Prefs(context), it) },
+                )
+
+                Divider()
                 Section("Bawaan unduhan")
                 Text("Format bawaan", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 ChoiceGroup(
@@ -134,6 +147,13 @@ internal fun SettingsDialog(s: UiState, vm: MainViewModel, onImportCookies: () -
         confirmButton = { TextButton(onClick = onClose) { Text("Tutup") } },
         containerColor = MaterialTheme.colorScheme.surface,
     )
+}
+
+/** Inside a dialog the context is wrapped; this finds the screen behind it. */
+private tailrec fun Context.findActivity(): androidx.activity.ComponentActivity? = when (this) {
+    is androidx.activity.ComponentActivity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable

@@ -1,6 +1,5 @@
 package com.musacmyk.ambilin.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -62,7 +61,7 @@ private val Type = Typography().let {
 @Composable
 fun AmbilinTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) Dark else Light,
+        colorScheme = if (isAmbilinDark()) Dark else Light,
         typography = Type,
         content = content,
     )

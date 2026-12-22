@@ -214,6 +214,7 @@ private fun Header(unread: Int, onBell: () -> Unit, onSettings: () -> Unit) {
             )
             ByLine(Modifier.padding(top = 2.dp))
         }
+        TemaButton()
         NotifBell(unread, onBell)
         IconButton(onClick = onSettings) {
             Icon(Icons.Filled.Settings, contentDescription = "Pengaturan", tint = MaterialTheme.colorScheme.onSurfaceVariant)

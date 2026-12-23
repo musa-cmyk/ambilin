@@ -95,6 +95,9 @@ function Photo([string]$name, [int]$w) {
   for ($i = 0; $i -lt $t.Length; $i += 3000) { "IMG|{0}|{1}|{2}" -f $name, ($i / 3000), $t.Substring($i, [Math]::Min(3000, $t.Length - $i)) }
 }
 Photo "pemanasan.jpg" 420 | Out-Null
+# Build machines have Windows' animation effects off, which gives the calm version: turn them on to film the motion
+Add-Type 'using System; using System.Runtime.InteropServices; public class Spi { [DllImport("user32.dll", SetLastError=true)] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d); }'
+[Spi]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3) | Out-Null
 # First start prepares WebView2 (slow on a fresh machine); film the second one, like everyday use
 $app = Start-Process -FilePath $exe.FullName -PassThru; Start-Sleep -Seconds 20
 if ($app.HasExited) { throw "Jendela Ambilin menutup sendiri saat dibuka" }

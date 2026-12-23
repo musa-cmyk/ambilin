@@ -46,13 +46,6 @@ shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 shell(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
 print("versi awal", version())
 
-def trace_login(label):
-    shell("logcat -c"); print(label, "start:", shell(f"am start -W -n {PKG}/.LoginActivity --es site INSTAGRAM").strip().replace("\n", " | "))
-    for _ in range(12): print("  ", label, top()[-70:], "| pid", shell(f"pidof {PKG}").strip(), "| sesi:", "sessionid" in cookies(), flush=True); time.sleep(2)
-    print(shell("logcat -d -b events | grep -iE 'wm_|am_' | grep -i ambilin | tail -25"))
-    shell(f"am force-stop {PKG}"); time.sleep(3)
-trace_login("A-sebelum")
-
 # 0. Opening animation, filmed from a cold start (frames are cut out later by the workflow)
 shell(f"am start -n {PKG}/.MainActivity"); time.sleep(15); shell(f"am force-stop {PKG}"); time.sleep(2)
 shell("settings put global animator_duration_scale 1")  # the test machine turns animations off
@@ -60,8 +53,6 @@ rec = subprocess.Popen(["adb", "shell", "screenrecord --time-limit 9 --size 540x
 shell(f"am start -n {PKG}/.MainActivity"); rec.wait(); sh("pull", "/sdcard/buka.mp4", f"{OUT}/buka.mp4")
 check("menu tampil setelah animasi pembuka", bool(find("Cek Link")) and not find("Membuka Ambilin"))
 shell("settings put global animator_duration_scale 0"); shell(f"am force-stop {PKG}"); time.sleep(3)
-
-trace_login("B-sesudah")
 
 # 1. Login page closes by itself once a session exists
 shell(f"am start -n {PKG}/.LoginActivity --es site INSTAGRAM"); time.sleep(25)

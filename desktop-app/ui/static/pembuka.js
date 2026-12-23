@@ -101,7 +101,7 @@
   cv.addEventListener("pointerdown", skip); addEventListener("keydown", skip);
   function frame(now) {
     if (done) return;
-    if (start === null) { start = now; cv.style.background = "none"; }
+    if (start === null) { start = now; cv.style.background = "none"; document.documentElement.classList.remove("buka"); }
     const real = now - start;
     if (calm) { draw(c, W, H, EXIT - 1); if (real > 700) return close(); return requestAnimationFrame(frame); }
     const t = real + jump;

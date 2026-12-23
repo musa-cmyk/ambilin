@@ -25,6 +25,12 @@
   .sub{color:var(--muted);margin-top:4px}
   .iconbtn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;cursor:pointer;color:var(--ink);font:inherit}
   #btnTheme svg{display:block;width:20px;height:20px;fill:currentColor;stroke:currentColor}
+  .preset{border-style:dashed}
+  .listhead{display:flex;align-items:flex-end;gap:4px} .listhead .label{flex:1}
+  .entries{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--field)}
+  .entry{display:flex;gap:10px;align-items:center;padding:8px 12px;font-size:14px;cursor:pointer;border-bottom:1px solid var(--line)}
+  .entry:last-child{border-bottom:0} .entry span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .entry small{color:var(--muted)}
   .iconbtn:hover{border-color:var(--ink)}
   .platforms{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
   .pf{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13px;color:var(--muted);transition:.2s}
@@ -169,7 +175,18 @@
         </div>
       </div>
 
-      <div class="label">Format</div>
+      <div id="listBox">
+        <div class="listhead"><div class="label" id="pickedLabel"></div>
+          <button class="link" data-act="pick-all">Semua</button><button class="link" data-act="pick-none">Kosongkan</button></div>
+        <div class="entries" id="entries"></div>
+      </div>
+
+      <div id="presetBox">
+        <div class="label">Sekali ketuk, langsung unduh</div>
+        <div class="seg" id="presets"></div>
+      </div>
+
+      <div class="label">Atau pilih sendiri: format</div>
       <div class="seg" id="formats"></div>
 
       <div id="qualityBox">
@@ -417,6 +434,7 @@ function renderInfo(info){
   let allowed = info.kind==="image" ? ["asli"] : info.kind==="audio" ? ["mp3","m4a","asli"] : ["mp4","mp3","m4a","asli"];
   $("#formats").innerHTML = allowed.map(k=>`<button class="opt" data-f="${k}">${k==="asli"&&info.kind==="image"?"Gambar asli":FORMATS[k].label}<small>${k==="asli"&&info.kind==="image"?(info.count>1?"Dikemas dalam ZIP":"JPG/PNG/WEBP"):FORMATS[k].note}</small></button>`).join("");
   document.querySelectorAll("#formats .opt").forEach(b=>b.onclick=()=>selectFormat(b.dataset.f));
+  renderEntries(); renderPresets();
   selectFormat(allowed[0]);
   $("#media").style.display="block";
 }
@@ -451,11 +469,11 @@ function updateMore(){
   const video = state.format==="mp4"||state.format==="asli";
   const canCut = i.kind!=="image" && i.engine==="yt-dlp" && i.count===1;
   const subs = (i.sub_langs||[]);
-  const canSub = video && subs.length>0 && i.engine==="yt-dlp" && i.count===1;
+  const canSub = video && canSubs(i);
   $("#cutBox").style.display = canCut? "":"none";
   $("#subBox").style.display = canSub? "":"none";
   if(!canSub) $("#subMode").value="";
-  $("#subAvail").textContent = subs.length ? "Tersedia: "+subs.map(s=>s.name+(s.auto?" (otomatis)":"")).join(", ")+"." : "";
+  $("#subAvail").textContent = subs.length ? "Tersedia: "+subs.map(s=>s.name+(s.auto?" (otomatis)":"")).join(", ")+"." : i.count>1 ? "Dipasang pada video yang punya subtitle Indonesia atau Inggris." : "";
   $("#more").style.display = (canCut||canSub)? "":"none";
   if(i.duration) $("#cutEnd").placeholder = fmtDur(i.duration);
   const sum=[];
@@ -491,22 +509,78 @@ function selectQuality(q){
   updateMore();
 }
 
-$("#btnDownload").onclick = async ()=>{
+// Queues the open link (or the chosen playlist items) with these choices.
+async function queueMedia(o){
   showErr($("#err"),"");
-  const i = state.info;
-  const body = {url:$("#url").value.trim(), format:state.format, quality:state.quality, engine:i.engine, title:i.title};
-  if($("#cutBox").style.display!=="none"){ body.start=$("#cutStart").value; body.end=$("#cutEnd").value; }
-  if($("#subBox").style.display!=="none") body.subs=$("#subMode").value;
+  const i = state.info, all = i.entries||[];
+  const base = {format:o.format, quality:o.quality, engine:i.engine, start:o.start||"", end:o.end||"", subs:o.subs||""};
+  const chosen = all.filter(e=>state.picked.has(e.index));
+  if(all.length && !chosen.length){ showErr($("#err"),"Pilih minimal satu item."); return; }
   try{
-    await api("/api/download", body);
+    if(all.length && chosen.every(e=>e.url)){
+      // Each video gets its own row, file and progress.
+      for(const e of chosen) await api("/api/download", {...base, url:e.url, title:e.title});
+    }else{
+      const items = chosen.length===all.length ? "" : chosen.map(e=>e.index).join(",");
+      await api("/api/download", {...base, url:$("#url").value.trim(), title:i.title, items});
+    }
     // Ready for the next link right away; the queue shows progress.
     $("#media").style.display="none"; state.info=null;
     $("#url").value=""; $("#url").dispatchEvent(new Event("input"));
-    showNote("✓ <b>"+escapeHtml(i.title)+"</b> masuk antrean. Tempel link berikutnya kapan saja.");
+    showNote(chosen.length>1 ? "✓ "+chosen.length+" item masuk antrean." : "✓ <b>"+escapeHtml(chosen.length?chosen[0].title:i.title)+"</b> masuk antrean. Tempel link berikutnya kapan saja.");
     setTimeout(hideNote, 6000);
     pollQueue(true);
-  }catch(e){ showErr($("#err"), e.message); }
+  }catch(e){ showErr($("#err"), e.message); pollQueue(true); }
+}
+$("#btnDownload").onclick = ()=>{
+  const o = {format:state.format, quality:state.quality};
+  if($("#cutBox").style.display!=="none"){ o.start=$("#cutStart").value; o.end=$("#cutEnd").value; }
+  if($("#subBox").style.display!=="none") o.subs=$("#subMode").value;
+  queueMedia(o);
 };
+
+// ---------- Sekali ketuk
+const PRESETS = [
+  {id:"ajar",  icon:"📚", label:"Bahan ajar",  format:"mp4", quality:"720", subs:true,  note:"720p + subtitle"},
+  {id:"hemat", icon:"📱", label:"Hemat kuota", format:"mp4", quality:"480", subs:false, note:"Video 480p"},
+  {id:"audio", icon:"🎧", label:"Audio saja",  format:"mp3", quality:"128", subs:false, note:"MP3 128 kbps"},
+];
+function separate(i){ return i.entries && i.entries.length && i.entries.every(e=>e.url); }
+function canSubs(i){ return i.engine==="yt-dlp" && (i.count===1 ? (i.sub_langs||[]).length>0 : separate(i) && i.platform==="youtube"); }
+function renderPresets(){
+  const i = state.info, list = i.kind==="image" ? [] : PRESETS.filter(p=> i.kind==="video" || p.format==="mp3");
+  $("#presetBox").style.display = list.length?"":"none";
+  $("#presets").innerHTML = list.map(p=>{
+    const note = p.subs && !canSubs(i) ? "720p, tanpa subtitle" : p.note, z = approx(sizeOf(p.format,p.quality));
+    return `<button class="opt preset" data-act="preset" data-id="${p.id}">${p.icon} ${p.label}<small>${note}</small>${z?`<span class="sz">${z}</span>`:""}</button>`; }).join("");
+}
+function usePreset(id){
+  const p = PRESETS.find(x=>x.id===id); if(!p || !state.info) return;
+  queueMedia({format:p.format, quality:p.quality, subs:p.subs && canSubs(state.info) ? "embed" : ""});
+}
+
+// ---------- Pilih item playlist
+function renderEntries(){
+  const all = state.info.entries||[];
+  state.picked = new Set(all.map(e=>e.index));
+  $("#listBox").style.display = all.length?"":"none";
+  $("#entries").innerHTML = all.map(e=>`<label class="entry"><input type="checkbox" data-i="${e.index}" checked><span>${e.index}. ${escapeHtml(e.title)}</span><small>${e.duration?fmtDur(e.duration):""}</small></label>`).join("");
+  updatePicked();
+}
+function updatePicked(){
+  const n = (state.info.entries||[]).length, k = state.picked.size;
+  $("#pickedLabel").textContent = "Pilih item ("+k+" dari "+n+")";
+  $("#btnDownload").textContent = n ? "Unduh "+k+" item" : "Unduh";
+  $("#btnDownload").disabled = n>0 && k===0;
+}
+$("#entries").addEventListener("change", e=>{
+  const i = Number(e.target.dataset.i); if(!i) return;
+  e.target.checked ? state.picked.add(i) : state.picked.delete(i); updatePicked();
+});
+function pickAll(on){
+  state.picked = new Set(on ? state.info.entries.map(e=>e.index) : []);
+  document.querySelectorAll("#entries input").forEach(c=>c.checked=on); updatePicked();
+}
 
 // ---------- Antrean
 const ACTIVE = ["queued","downloading","processing"];
@@ -593,6 +667,9 @@ document.addEventListener("click", e=>{
     case "cancel": cancelJob(id); break;
     case "retry": retryJob(id,false); break;
     case "retry-plain": retryJob(id,true); break;
+    case "preset": usePreset(id); break;
+    case "pick-all": pickAll(true); break;
+    case "pick-none": pickAll(false); break;
     case "fast": enableFast(el); break;
   }
 });

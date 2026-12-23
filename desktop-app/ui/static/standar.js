@@ -34,11 +34,7 @@
     const u = S.update;
     if (u) items.push(`<div class="std-item">${u.unread ? '<span class="std-dot"></span>' : ""}<span class="std-tag update">Update</span>
       <span class="std-date">${esc(u.date)}</span><b>Update tersedia v${esc(u.version)}</b><p>${esc(u.notes || "")}</p>
-      <div class="std-row"><a class="btn" href="${esc(u.download)}" target="_blank" rel="noopener">Unduh pembaruan</a>
-      <a class="link" href="${esc(u.page)}" target="_blank" rel="noopener">Halaman rilis</a></div>
-      <p class="std-muted" style="margin-top:8px">${/\.exe$/i.test(u.download)
-        ? "Setelah unduhan installer selesai, tutup Ambilin lalu jalankan installer-nya. Pengaturan dan riwayat tetap tersimpan."
-        : "Ekstrak ZIP baru ke folder yang sama (timpa), lalu jalankan Jalankan.bat. Pengaturan & riwayat tetap."}</p></div>`);
+      <div id="stdUpd"></div></div>`);
     for (const a of S.announcements) {
       const tag = {penting: "Penting", update: "Update"}[a.type] || "Info";
       items.push(`<div class="std-item">${a.unread ? '<span class="std-dot"></span>' : ""}<span class="std-tag ${esc(a.type)}">${tag}${a.pinned ? " · Disematkan" : ""}</span>
@@ -52,9 +48,45 @@
       <span class="std-muted">Terakhir diperiksa: ${last}</span><span style="flex:1"></span><button class="btn" id="stdClose">Tutup</button></div>`;
   }
 
+  // Download → check → install, without the browser. The engine does the work; this draws its progress.
+  function wireUpdate(m) {
+    const box = m.querySelector("#stdUpd"), u = S.update;
+    if (!box || !u) return;
+    const page = `<a class="link" href="${esc(u.page)}" target="_blank" rel="noopener">Halaman rilis</a>`;
+    const fail = e => draw({status: "error", message: String(e)});
+    async function poll() {
+      if (!document.body.contains(box)) return;
+      let st; try { st = await call("/update"); } catch (e) { return fail(e); }
+      draw(st);
+      if (st.status === "downloading") setTimeout(poll, 500);
+    }
+    async function install() {
+      box.innerHTML = `<p class="std-muted" style="margin-top:8px">Memasang… Ambilin akan menutup dan terbuka lagi sendiri.</p>`;
+      try { await call("/update/install", true); } catch (e) { draw({status: "ready", message: String(e)}); }
+    }
+    function draw(st) {
+      const warn = st.message ? `<p style="color:var(--warn);margin-top:8px">${esc(st.message)}</p>` : "";
+      if (st.status === "downloading") {
+        box.innerHTML = `<div class="bar" style="margin-top:12px"><div style="width:${st.percent}%"></div></div>
+          <div class="std-row" style="margin-top:4px"><span class="std-muted" style="flex:1">Mengunduh… ${st.percent}%</span><button class="link" id="stdUpdNo">Batalkan</button></div>`;
+        box.querySelector("#stdUpdNo").onclick = () => call("/update/cancel", true).catch(() => {});
+      } else if (st.status === "ready") {
+        box.innerHTML = `${warn}<div class="std-row"><button class="btn" id="stdUpdGo">Pasang sekarang</button></div>
+          <p class="std-muted" style="margin-top:8px">Ambilin menutup sebentar lalu terbuka lagi sendiri. Pengaturan dan riwayat tetap tersimpan.</p>`;
+        box.querySelector("#stdUpdGo").onclick = install;
+      } else {
+        box.innerHTML = `${warn}<div class="std-row"><button class="btn" id="stdUpdGo">Perbarui sekarang${u.size ? ` (${Math.round(u.size / 1048576)} MB)` : ""}</button>${page}</div>`;
+        box.querySelector("#stdUpdGo").onclick = async () => { try { draw(await call("/update/start", true)); poll(); } catch (e) { fail(e); } };
+      }
+    }
+    draw({status: "idle"});
+    poll();
+  }
+
   function openPanel() {
     const m = modal(panelHtml());
     const wire = () => {
+      wireUpdate(m);
       m.querySelector("#stdClose").onclick = () => close(m);
       m.querySelector("#stdCheck").onclick = async e => {
         e.target.disabled = true; e.target.textContent = "Memeriksa…";

@@ -110,6 +110,8 @@ impl Standar {
             "version": ver, "notes": notes,
             "download": pick.and_then(|a| a["browser_download_url"].as_str()).unwrap_or(page),
             "page": page,
+            "size": pick.and_then(|a| a["size"].as_u64()).unwrap_or(0),
+            "sha256": pick.and_then(|a| a["digest"].as_str()).and_then(|d| d.strip_prefix("sha256:")).unwrap_or(""),
             "date": rel["published_at"].as_str().unwrap_or("").chars().take(10).collect::<String>(),
         }))
     }
@@ -256,13 +258,14 @@ mod tests {
             ]},
             "cache_rilis": {"tag_name": "v1.0.18", "assets": [
                 {"name": "Ambilin-Laptop-Portabel-18.zip", "browser_download_url": "z"},
-                {"name": "Ambilin-Laptop-Setup-18.exe", "browser_download_url": "e"}
+                {"name": "Ambilin-Laptop-Setup-18.exe", "browser_download_url": "e", "digest": "sha256:abc", "size": 5}
             ]}
         }));
         let s = st.state_json(false);
         let titles: Vec<&str> = s["announcements"].as_array().unwrap().iter().map(|a| a["title"].as_str().unwrap()).collect();
         assert_eq!(titles, vec!["Pin", "Penting"]);
         assert_eq!(s["update"]["download"], "e");
+        assert_eq!(s["update"]["sha256"], "abc");
         assert_eq!(s["unread"], 3);
         assert_eq!(s["important"]["id"], "b");
         st.important_seen("b");

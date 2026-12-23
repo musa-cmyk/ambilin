@@ -7,6 +7,7 @@ pub mod semver;
 pub mod standar;
 pub mod store;
 pub mod threads;
+pub mod updater;
 pub mod util;
 
 pub use app::App;

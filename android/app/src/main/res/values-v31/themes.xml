@@ -1,0 +1,7 @@
+<resources>
+    <!-- Android 12+ draws its own icon screen first: same green, so the icon seems to come alive. -->
+    <style name="Theme.Ambilin.Awal">
+        <item name="android:windowBackground">@color/icon_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/icon_bg</item>
+    </style>
+</resources>

@@ -2,4 +2,8 @@
     <style name="Theme.Ambilin" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg_light</item>
     </style>
+    <!-- Main screen: green from the first moment, so it flows into the opening animation (ui/Pembuka.kt). -->
+    <style name="Theme.Ambilin.Awal">
+        <item name="android:windowBackground">@color/icon_bg</item>
+    </style>
 </resources>

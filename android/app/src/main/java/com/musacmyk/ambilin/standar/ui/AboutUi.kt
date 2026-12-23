@@ -85,17 +85,3 @@ private fun LinkRow(label: String, onClick: () -> Unit) {
         Text(label, fontSize = 14.sp)
     }
 }
-
-/** Brief opening screen with the attribution, shown while the app starts. */
-@Composable
-fun Splash(tagline: String) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(StandarConfig.APP_NAME, style = MaterialTheme.typography.headlineLarge, fontSize = 44.sp)
-            Spacer(Modifier.size(6.dp))
-            Text(tagline, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(StandarConfig.ATTRIBUTION, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp))
-    }
-}

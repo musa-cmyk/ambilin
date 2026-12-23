@@ -31,6 +31,8 @@
   .entry{display:flex;gap:10px;align-items:center;padding:8px 12px;font-size:14px;cursor:pointer;border-bottom:1px solid var(--line)}
   .entry:last-child{border-bottom:0} .entry span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .entry small{color:var(--muted)}
+  html.buka,html.buka body{background:#1f4d3a} html.buka .wrap{visibility:hidden}
+  #pembuka{position:fixed;inset:0;width:100%;height:100%;z-index:1000;background:#1f4d3a}
   .iconbtn:hover{border-color:var(--ink)}
   .platforms{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
   .pf{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13px;color:var(--muted);transition:.2s}
@@ -129,11 +131,16 @@
   var m="ikut"; try{ m=localStorage.getItem("tema")||m; }catch(e){}
   var dark = m==="gelap" || (m!=="terang" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark?"dark":"light";
+  // Green from the very first paint until the opening animation takes over (static/pembuka.js).
+  document.documentElement.classList.add("buka");
+  setTimeout(function(){ document.documentElement.classList.remove("buka"); }, 3000);
 })();
 </script>
 <link rel="stylesheet" href="static/standar.css">
 </head>
 <body>
+<canvas id="pembuka" aria-hidden="true"></canvas>
+<script src="static/pembuka.js"></script>
 <div class="wrap">
   <header>
     <div>

@@ -34,19 +34,30 @@ def check(name, ok, extra=""):
     print(("LULUS " if ok else "GAGAL ") + name, extra, flush=True)
     if not ok: fails.append(name)
 def top(): return shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity'").strip()
+def crash_log():
+    print(shell("logcat -d -b crash | tail -40")); print(shell(f"logcat -d | grep -iE 'am_kill|am_crash|am_proc_died|Force finishing|Killing .*{PKG}|render.*gone|{PKG}.*died' | tail -20"))
 def cookies(): return shell(f"cat {FILES}/cookies.txt")
 def version(): return re.search(r"versionName=(\S+)", shell(f"dumpsys package {PKG}") or "versionName=?")[1]
 
 sh("root"); time.sleep(5); sh("wait-for-device")
-shell("settings put global hide_error_dialogs 1")
+shell("settings put global hide_error_dialogs 1"); time.sleep(25); shell("am force-stop com.google.android.apps.nexuslauncher"); shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
 sh("uninstall", PKG); print(sh("install", APK, timeout=400))
 shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 shell(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
 print("versi awal", version())
 
+# 0. Opening animation, filmed from a cold start (frames are cut out later by the workflow)
+shell(f"am start -n {PKG}/.MainActivity"); time.sleep(15); shell(f"am force-stop {PKG}"); time.sleep(2)
+shell("settings put global animator_duration_scale 1")  # the test machine turns animations off
+rec = subprocess.Popen(["adb", "shell", "screenrecord --time-limit 9 --size 540x1200 /sdcard/buka.mp4"]); time.sleep(1.5)
+shell(f"am start -n {PKG}/.MainActivity"); rec.wait(); sh("pull", "/sdcard/buka.mp4", f"{OUT}/buka.mp4")
+check("menu tampil setelah animasi pembuka", bool(find("Cek Link")) and not find("Membuka Ambilin"))
+shell("settings put global animator_duration_scale 0"); shell(f"am force-stop {PKG}"); time.sleep(3)
+
 # 1. Login page closes by itself once a session exists
 shell(f"am start -n {PKG}/.LoginActivity --es site INSTAGRAM"); time.sleep(25)
 check("layar login terbuka dan tidak menutup sebelum masuk", "LoginActivity" in top(), top())
+if fails: crash_log(); shot("login-gagal"); print("HASIL: berhenti di login"); sys.exit(1)
 pid = shell(f"pidof {PKG}").strip()
 sh("forward", "tcp:9333", f"localabstract:webview_devtools_remote_{pid}")
 page = [t for t in json.load(urllib.request.urlopen("http://127.0.0.1:9333/json")) if t["type"] == "page"][0]

@@ -88,16 +88,26 @@ import com.musacmyk.ambilin.standar.ui.CrashOfferDialog
 import com.musacmyk.ambilin.standar.ui.ReportDialog
 import com.musacmyk.ambilin.standar.ui.ByLine
 import com.musacmyk.ambilin.standar.ui.ImportantDialog
-import com.musacmyk.ambilin.standar.ui.Splash
 import androidx.compose.runtime.saveable.rememberSaveable
-import kotlinx.coroutines.delay
 import com.musacmyk.ambilin.standar.ui.NotifBell
 import com.musacmyk.ambilin.standar.ui.NotifPanel
 import com.musacmyk.ambilin.standar.ui.NudgeDialog
 import com.musacmyk.ambilin.standar.ui.SupportDialog
 
+/** The opening animation on top, the app underneath (drawn just before the reveal, so nothing pops in late). */
 @Composable
-fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
+fun AmbilinApp(vm: MainViewModel, fromShare: Boolean, onImportCookies: () -> Unit) {
+    var opening by rememberSaveable { mutableStateOf(true) }
+    var ready by rememberSaveable { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        if (ready) AmbilinMain(vm, dialogs = !opening, onImportCookies)
+        if (opening) Pembuka(short = fromShare, onReveal = { ready = true }, onDone = { opening = false })
+    }
+}
+
+/** [dialogs]: false while the opening animation still covers the screen. */
+@Composable
+private fun AmbilinMain(vm: MainViewModel, dialogs: Boolean, onImportCookies: () -> Unit) {
     val s by vm.state.collectAsState()
     val tasks by vm.tasks.collectAsState()
     val history by vm.history.collectAsState()
@@ -108,12 +118,6 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
     var showAbout by remember { mutableStateOf(false) }
     var showReport by remember { mutableStateOf(false) }
     val crashed by Diagnostik.crashed.collectAsState()
-    var splash by rememberSaveable { mutableStateOf(true) }
-    LaunchedEffect(Unit) { delay(900); splash = false }
-    if (splash) {
-        Splash("Ambil video, audio, dan foto dari sosmed")
-        return
-    }
     val std by Standar.state.collectAsState()
     val context = LocalContext.current
 
@@ -199,6 +203,7 @@ fun AmbilinApp(vm: MainViewModel, onImportCookies: () -> Unit) {
     if (showNotif) {
         NotifPanel(std, onClose = { showNotif = false })
     }
+    if (!dialogs) return
     std.important?.let { if (!showNotif) ImportantDialog(it) }
     if (showSupport) SupportDialog(std.donation, onClose = { showSupport = false })
     if (showReport) ReportDialog(onClose = { showReport = false })

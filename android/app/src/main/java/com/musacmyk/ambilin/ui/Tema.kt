@@ -40,6 +40,14 @@ object Tema {
         applyBars(activity)
     }
 
+    /** Light status-bar icons while the green opening screen is up. */
+    fun openingBars(activity: ComponentActivity) {
+        val bars = SystemBarStyle.dark(Color.TRANSPARENT)
+        activity.enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+    }
+
+    fun normalBars(activity: ComponentActivity) = applyBars(activity)
+
     private fun isDark(activity: ComponentActivity) = when (mode) {
         TERANG -> false
         GELAP -> true

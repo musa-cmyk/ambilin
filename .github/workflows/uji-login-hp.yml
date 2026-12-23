@@ -46,6 +46,8 @@ jobs:
       - name: Cetak tangkapan layar kecil ke log
         if: always()
         run: |
+          sudo apt-get install -y -qq ffmpeg >/dev/null 2>&1
+          ffmpeg -loglevel error -i shots/buka.mp4 -vf "fps=5,scale=270:-2" shots/0-buka-%02d.png || true
           python3 - <<'PY'
           import glob, base64, io, os
           from PIL import Image

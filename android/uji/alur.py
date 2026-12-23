@@ -44,6 +44,13 @@ shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 shell(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
 print("versi awal", version())
 
+# 0. Opening animation, filmed from a cold start (frames are cut out later by the workflow)
+shell(f"am start -n {PKG}/.MainActivity"); time.sleep(15); shell(f"am force-stop {PKG}"); time.sleep(2)
+rec = subprocess.Popen(["adb", "shell", "screenrecord --time-limit 9 --size 540x1200 /sdcard/buka.mp4"]); time.sleep(1.5)
+shell(f"am start -n {PKG}/.MainActivity"); rec.wait(); sh("pull", "/sdcard/buka.mp4", f"{OUT}/buka.mp4")
+check("menu tampil setelah animasi pembuka", bool(find("Cek Link")) and not find("Membuka Ambilin"))
+shell(f"am force-stop {PKG}")
+
 # 1. Login page closes by itself once a session exists
 shell(f"am start -n {PKG}/.LoginActivity --es site INSTAGRAM"); time.sleep(25)
 check("layar login terbuka dan tidak menutup sebelum masuk", "LoginActivity" in top(), top())

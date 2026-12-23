@@ -84,15 +84,22 @@ Write-Host ("Ukuran terpasang: {0:N1} MB; installer: {1:N1} MB" -f $size, ((Get-
 
 # 5. The real window: take a picture of it (printed small into the log)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+function Photo([string]$name, [int]$w) {
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+  $small = New-Object System.Drawing.Bitmap $bmp, $w, ([int]($w * $b.Height / $b.Width))
+  $ms = New-Object System.IO.MemoryStream
+  $small.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+  $t = [Convert]::ToBase64String($ms.ToArray())
+  for ($i = 0; $i -lt $t.Length; $i += 3000) { "IMG|{0}|{1}|{2}" -f $name, ($i / 3000), $t.Substring($i, [Math]::Min(3000, $t.Length - $i)) }
+}
 $app = Start-Process -FilePath $exe.FullName -PassThru
-Start-Sleep -Seconds 15
-$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-[System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-$ms = New-Object System.IO.MemoryStream
-$bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
-$t = [Convert]::ToBase64String($ms.ToArray())
-for ($i = 0; $i -lt $t.Length; $i += 3000) { Write-Host ("IMG|jendela.jpg|{0}|{1}" -f ($i / 3000), $t.Substring($i, [Math]::Min(3000, $t.Length - $i))) }
+$lines = @()
+for ($n = 10; $n -lt 34; $n++) { $lines += Photo "buka-$n.jpg" 420; Start-Sleep -Milliseconds 200 } # the opening animation
+Start-Sleep -Seconds 9
+$lines += Photo "jendela.jpg" 1024
+$lines | ForEach-Object { Write-Host $_ }
 if ($app.HasExited) { throw "Jendela Ambilin menutup sendiri saat dibuka" }
 
 # 6. "Perbarui sekarang": with that window still open, update to the latest release through the app's own code

@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             AmbilinTheme {
-                AmbilinApp(vm = vm, onImportCookies = { pickCookies.launch(arrayOf("text/*", "application/octet-stream")) })
+                AmbilinApp(vm = vm, fromShare = intent?.action == Intent.ACTION_SEND, onImportCookies = { pickCookies.launch(arrayOf("text/*", "application/octet-stream")) })
             }
         }
     }

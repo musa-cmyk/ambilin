@@ -94,6 +94,7 @@ function Photo([string]$name, [int]$w) {
   $t = [Convert]::ToBase64String($ms.ToArray())
   for ($i = 0; $i -lt $t.Length; $i += 3000) { "IMG|{0}|{1}|{2}" -f $name, ($i / 3000), $t.Substring($i, [Math]::Min(3000, $t.Length - $i)) }
 }
+Photo "pemanasan.jpg" 420 | Out-Null
 # First start prepares WebView2 (slow on a fresh machine); film the second one, like everyday use
 $app = Start-Process -FilePath $exe.FullName -PassThru; Start-Sleep -Seconds 20
 if ($app.HasExited) { throw "Jendela Ambilin menutup sendiri saat dibuka" }

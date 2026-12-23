@@ -351,13 +351,17 @@ $("#url").addEventListener("input", e=>{
 $("#url").addEventListener("keydown", e=>{ if(e.key==="Enter") check(); });
 
 async function readClip(){
-  try{ const c = window.__TAURI__ && window.__TAURI__.clipboardManager; if(c) return (await c.readText()) || ""; }catch{}
+  // The plugin fails when the clipboard is empty or holds a picture: that simply means "no text".
+  // Falling back to the browser's clipboard there would pop up a permission question.
+  const c = window.__TAURI__ && window.__TAURI__.clipboardManager;
+  if(c){ try{ return (await c.readText()) || ""; }catch{ return ""; } }
   try{ return await navigator.clipboard.readText(); }catch{}
   return null;
 }
 $("#btnPaste").onclick = async ()=>{
   const t = await readClip();
   if(t===null){ $("#url").focus(); showErr($("#err"),"Tempel otomatis tidak diizinkan. Tekan Ctrl+V di kotak link."); return; }
+  if(!t.trim()){ $("#url").focus(); showErr($("#err"),"Belum ada teks yang disalin. Salin link dulu, lalu klik Tempel."); return; }
   $("#url").value=t.trim(); state.lastClip=t.trim(); $("#url").dispatchEvent(new Event("input")); check();
 };
 const LINK_RE = /https?:\/\/\S*(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|instagr\.am|facebook\.com|fb\.watch|x\.com|twitter\.com|threads\.(net|com)|pinterest\.|pin\.it|t\.me)\S*/i;

@@ -67,6 +67,16 @@ shell(f"am start -n {PKG}/.MainActivity"); time.sleep(12)
 check("pengingat sesi berakhir tampil", bool(wait("mungkin berakhir", 15))); shot("1-sesi-berakhir")
 shell(f"am force-stop {PKG}"); shell(f"cat /data/local/tmp/c.txt > {FILES}/cookies.txt")
 
+# 2b. One-tap preset on a real link
+LINK = "https://raw.githubusercontent.com/musa-cmyk/ambilin/main/desktop-app/tests/media/klip.mp4"
+shell(f"am start -n {PKG}/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{LINK}'")
+check("pilihan sekali ketuk tampil", bool(wait("Bahan ajar", 120))); shot("1b-sekali-ketuk")
+tap("Audio saja")
+end = time.time() + 90
+while time.time() < end and "mp3" not in shell("ls -R /sdcard/Download/Ambilin"): time.sleep(2)
+check("Audio saja menghasilkan MP3", "mp3" in shell("ls -R /sdcard/Download/Ambilin"), shell("ls -R /sdcard/Download/Ambilin").strip().replace("\n", " "))
+shot("1c-hasil"); shell(f"am force-stop {PKG}")
+
 # 3. Update from inside the app
 shell(f"am start -n {PKG}/.MainActivity"); time.sleep(12)
 tap("Notifikasi"); check("tombol Perbarui sekarang", bool(wait("Perbarui sekarang", 30))); shot("2-lonceng")

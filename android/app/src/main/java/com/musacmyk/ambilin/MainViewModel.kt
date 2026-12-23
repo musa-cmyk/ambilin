@@ -250,11 +250,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------ queue
-    fun download() {
+    /** "Sekali ketuk": queue the open link with a ready-made choice, leaving the remembered format alone. */
+    fun usePreset(p: Preset) {
         val s = _state.value
         val info = s.info ?: return
+        val quality = if (p.fmt == Fmt.MP3) p.quality else {
+            val want = p.quality.toInt()
+            val have = qualitiesFor(info, p.fmt).mapNotNull { it.toIntOrNull() }
+            (have.filter { it <= want }.maxOrNull() ?: have.minOrNull())?.toString() ?: "best"
+        }
+        download(s.copy(format = p.fmt, quality = quality, subLang = p.subFor(info), subEmbed = true, cutOn = false), rememberChoice = false)
+    }
+
+    fun download() = download(_state.value, rememberChoice = true)
+
+    private fun download(s: UiState, rememberChoice: Boolean) {
+        val info = s.info ?: return
         val extras = buildExtras(s, info) ?: return
-        remember(s.format, s.quality)
+        if (rememberChoice) remember(s.format, s.quality)
         val caption = DownloadQueue.captionText(info.title, info.uploader, info.url, info.description)
         val notice: String
         if (info.entries.isNotEmpty()) {

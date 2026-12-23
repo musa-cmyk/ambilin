@@ -36,12 +36,27 @@ import com.musacmyk.ambilin.MainViewModel
 import com.musacmyk.ambilin.MediaInfo
 import com.musacmyk.ambilin.MediaKind
 import com.musacmyk.ambilin.Platform
+import com.musacmyk.ambilin.Preset
 import com.musacmyk.ambilin.UiState
 
 @Composable
 internal fun Options(s: UiState, info: MediaInfo, vm: MainViewModel) {
     val formats = MainViewModel.formatsFor(info)
-    Label("Format")
+    val presets = if (info.kind == MediaKind.IMAGE) emptyList() else Preset.entries.filter { it.fmt in formats }
+    if (presets.isNotEmpty()) {
+        Label("Sekali ketuk, langsung unduh")
+        ChoiceGroup(
+            presets.map { p ->
+                val est = info.sizes[if (p.fmt == Fmt.MP3) "mp3_${p.quality}" else p.quality]
+                val note = if (p.wantsSub && p.subFor(info) == null) "720p, tanpa subtitle" else p.note
+                Choice(p.name, "${p.icon} ${p.label}", note + (est?.let { " · ±" + size(it) } ?: ""))
+            },
+            "",
+        ) { vm.usePreset(Preset.valueOf(it)) }
+    }
+    if (info.entries.isNotEmpty()) PlaylistPicker(s, info, vm)
+
+    Label(if (presets.isEmpty()) "Format" else "Atau pilih sendiri: format")
     ChoiceGroup(
         formats.map {
             if (it == Fmt.ASLI && info.kind == MediaKind.IMAGE) {
@@ -78,8 +93,6 @@ internal fun Options(s: UiState, info: MediaInfo, vm: MainViewModel) {
         Text("Ukuran adalah perkiraan dan bisa sedikit berbeda.", fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     }
-
-    if (info.entries.isNotEmpty()) PlaylistPicker(s, info, vm)
 
     ExtrasSection(s, info, vm)
 

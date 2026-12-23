@@ -81,3 +81,32 @@ Write-Host ("Arsip Deno: {0:N1} MB" -f ((Get-Item $dz).Length / 1MB))
 # 4. Size
 $size = (Get-ChildItem $dir -Recurse | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("Ukuran terpasang: {0:N1} MB; installer: {1:N1} MB" -f $size, ((Get-Item $Setup).Length / 1MB))
+
+# 5. The real window: take a picture of it (printed small into the log)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$app = Start-Process -FilePath $exe.FullName -PassThru
+Start-Sleep -Seconds 15
+$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+[System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+$ms = New-Object System.IO.MemoryStream
+$bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+$t = [Convert]::ToBase64String($ms.ToArray())
+for ($i = 0; $i -lt $t.Length; $i += 3000) { Write-Host ("IMG|jendela.jpg|{0}|{1}" -f ($i / 3000), $t.Substring($i, [Math]::Min(3000, $t.Length - $i))) }
+if ($app.HasExited) { throw "Jendela Ambilin menutup sendiri saat dibuka" }
+
+# 6. "Perbarui sekarang": with that window still open, update to the latest release through the app's own code
+$latest = (Invoke-RestMethod "https://api.github.com/repos/musa-cmyk/ambilin/releases/latest" -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }).tag_name.TrimStart("v")
+$mine = $exe.VersionInfo.ProductVersion
+$u = Start-Process -FilePath $exe.FullName -ArgumentList "--test-update" -Wait:$false -PassThru
+if (-not $u.WaitForExit(300000)) { throw "Uji update tidak selesai" }
+if ($u.ExitCode -ne 0) { throw "Uji update gagal (kode $($u.ExitCode))" }
+$deadline = (Get-Date).AddSeconds(120)
+do { Start-Sleep -Seconds 2; $now = (Get-Item $exe.FullName -ErrorAction SilentlyContinue).VersionInfo.ProductVersion } while ($now -ne $latest -and (Get-Date) -lt $deadline)
+Write-Host "Update: $mine -> $now (rilis terbaru $latest)"
+if ($now -ne $latest) { throw "Installer pembaruan tidak mengganti aplikasi" }
+Start-Sleep -Seconds 8
+$run = Get-Process | Where-Object { $_.Path -eq $exe.FullName }
+Write-Host "Ambilin terbuka lagi setelah update: $([bool]$run)"
+if (-not $run) { throw "Ambilin tidak terbuka lagi setelah update" }
+$run | Stop-Process -Force

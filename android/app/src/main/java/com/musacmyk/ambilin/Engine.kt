@@ -380,6 +380,12 @@ object Engine {
             throw e
         } catch (e: Exception) {
             Diagnostik.log("yt-dlp", "Unduh ${sources.first()} (${fmt.name} $quality) → " + rawTail(e.message))
+            // YouTube often limits subtitles: still deliver the video, without them.
+            if (extras.subLang != null && e.message.orEmpty().contains("subtitle", ignoreCase = true)) {
+                workDir.deleteRecursively()
+                onProgress(null, "Subtitle dibatasi platform, mengunduh video tanpa subtitle...")
+                return download(context, sources, fmt, quality, workDir, jobId, outBase, headers, extras.copy(subLang = null), onProgress)
+            }
             throw EngineException(friendly(e.message, Logins.noteLoginError(context, sources.first(), e.message)))
         }
         return finishedFiles(workDir)

@@ -48,6 +48,8 @@ pub struct Extras {
     pub end: Option<f64>,
     /// Subtitles (Indonesian/English when available): "" none, "file" as .srt next to the video, "embed" inside it.
     pub subs: String,
+    /// Only these items of a post with several, e.g. "1,3" ("" = all).
+    pub items: String,
 }
 
 impl Extras {
@@ -317,7 +319,12 @@ impl Tools {
                 args.extend(format_args(fmt, quality));
                 args.extend(extra_args(fmt, x));
                 args.extend(output_args(work, "%(title).80B%(playlist_index& - {}|)s.%(ext)s"));
-                args.extend(["--playlist-end".into(), "100".into(), "--".into(), url.into()]);
+                if x.items.is_empty() {
+                    args.extend(["--playlist-end".into(), "100".into()]);
+                } else {
+                    args.extend(["--playlist-items".into(), x.items.clone()]);
+                }
+                args.extend(["--".into(), url.into()]);
                 self.run(&self.ytdlp, &args, p, parse_progress)?;
             }
         }
@@ -597,7 +604,25 @@ pub fn summarize(info: &Value, url: &str) -> Value {
         "engine": "yt-dlp",
         "sizes": if entries.is_empty() { estimate_sizes(info, duration) } else { json!({}) },
         "sub_langs": sub_langs(info),
+        "entries": if entries.len() > 1 { entry_list(&entries) } else { json!([]) },
     })
+}
+
+/// Items of a playlist/carousel for the picker. `url` is set when an item can be downloaded on its own.
+fn entry_list(entries: &[&Value]) -> Value {
+    entries
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            let own = e["url"].as_str().filter(|u| e["_type"] == "url" && u.starts_with("http"));
+            json!({
+                "index": i + 1,
+                "title": e["title"].as_str().filter(|t| !t.is_empty()).map(String::from).unwrap_or_else(|| format!("Item {}", i + 1)),
+                "duration": e["duration"].as_f64(),
+                "url": own,
+            })
+        })
+        .collect()
 }
 
 /// Which of Indonesian/English subtitles exist ("auto" = automatic captions).
@@ -711,7 +736,7 @@ mod tests {
         assert_eq!(parse_time("01:02:03"), Some(3723.0));
         assert_eq!(parse_time("2.15"), Some(135.0));
         assert_eq!(parse_time("abc"), None);
-        let x = Extras { start: Some(90.0), end: None, subs: "embed".into() };
+        let x = Extras { start: Some(90.0), end: None, subs: "embed".into(), items: String::new() };
         let a = extra_args("mp4", &x);
         assert_eq!(a[0..2], ["--download-sections".to_string(), "*90-inf".to_string()]);
         assert!(a.contains(&"--embed-subs".to_string()));
@@ -721,6 +746,20 @@ mod tests {
         assert_eq!(l[0]["lang"], "id");
         assert_eq!(l[0]["auto"], true);
         assert_eq!(l[1]["auto"], false);
+    }
+    #[test]
+    fn playlist_entries() {
+        let info = json!({"_type": "playlist", "title": "Daftar", "entries": [
+            {"_type": "url", "url": "https://www.youtube.com/watch?v=a", "title": "Satu", "duration": 60.0},
+            null,
+            {"_type": "url", "url": "https://www.youtube.com/watch?v=b", "title": ""}
+        ]});
+        let s = summarize(&info, "https://www.youtube.com/playlist?list=x");
+        assert_eq!(s["count"], 2);
+        assert_eq!(s["entries"][0]["title"], "Satu");
+        assert_eq!(s["entries"][1]["title"], "Item 2");
+        assert_eq!(s["entries"][1]["url"], "https://www.youtube.com/watch?v=b");
+        assert_eq!(summarize(&json!({"title": "x", "ext": "mp4"}), "https://a.b/x")["entries"], json!([]));
     }
     #[test]
     fn sizes() {

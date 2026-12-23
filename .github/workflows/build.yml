@@ -2,7 +2,7 @@ name: Build Ambilin (HP + Laptop)
 
 on:
   push:
-    branches: [ main, "feat/**" ]
+    branches: [ main, "feat/**", "uji/**" ]
   workflow_dispatch:
 
 permissions:

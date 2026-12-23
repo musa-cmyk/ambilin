@@ -3,6 +3,7 @@
 use crate::diag::Diag;
 use crate::engine::{parse_time, Extras, Progress, Tools};
 use crate::standar::Standar;
+use crate::updater::Updater;
 use crate::store::{JsonFile, Store};
 use crate::util::{self, clean_error, detect_platform, error_detail};
 use crate::config;
@@ -18,6 +19,9 @@ pub struct App {
     pub tools: Tools,
     pub store: Store,
     pub standar: Standar,
+    pub updater: Arc<Updater>,
+    /// Closes the window (set by the Tauri shell); called once the update installer is running.
+    pub on_quit: OnceLock<Box<dyn Fn() + Send + Sync>>,
     pub diag: Diag,
     pub tmp_dir: PathBuf,
     pub version: String,
@@ -81,6 +85,8 @@ impl App {
             tools,
             store: Store::new(data_dir, download_dir),
             standar: Standar::new(JsonFile::new(data_dir.join("standar.json")), version.clone()),
+            updater: Arc::new(Updater::new(data_dir.join("update"))),
+            on_quit: OnceLock::new(),
             diag: Diag::new(data_dir.join("diagnostik.log")),
             tmp_dir,
             version,
@@ -321,6 +327,32 @@ impl App {
                 self.standar.refresh(true);
                 Ok(self.standar.state_json(self.qr_file.is_some()))
             }
+            ["standar", "update"] => Ok(self.updater.state()),
+            ["standar", "update", "start"] => {
+                let up = self.standar.state_json(false)["update"].clone();
+                self.updater.start(&up)?;
+                Ok(self.updater.state())
+            }
+            ["standar", "update", "cancel"] => {
+                self.updater.cancel();
+                Ok(json!({"ok": true}))
+            }
+            ["standar", "update", "install"] => {
+                let busy = self.jobs.lock().unwrap().values().any(|j| {
+                    ["queued", "downloading", "processing"].contains(&j.state.lock().unwrap()["status"].as_str().unwrap_or(""))
+                });
+                if busy {
+                    return Err("Masih ada unduhan yang berjalan. Tunggu selesai atau batalkan dulu, lalu tekan Pasang lagi.".into());
+                }
+                self.updater.install().map_err(|e| {
+                    self.diag.log("UPDATE", &e);
+                    e
+                })?;
+                if let Some(quit) = self.on_quit.get() {
+                    quit();
+                }
+                Ok(json!({"ok": true}))
+            }
             ["standar", "read"] => {
                 self.standar.mark_all_read();
                 Ok(json!({"ok": true}))
@@ -398,6 +430,8 @@ impl App {
                 s @ ("file" | "embed") => s.to_string(),
                 _ => String::new(),
             },
+            // Chosen items of a carousel, e.g. "1,3" (playlist videos come in as separate downloads).
+            items: arg(body, "items").chars().filter(|c| c.is_ascii_digit() || *c == ',').collect(),
         };
         if let (Some(a), Some(b)) = (extras.start, extras.end) {
             if b <= a {

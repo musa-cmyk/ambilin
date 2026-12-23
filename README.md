@@ -12,21 +12,23 @@ Ambilin tersedia dalam dua versi:
 |---|---|---|
 | Folder | [`android/`](android) | [`desktop-app/`](desktop-app) |
 | Cara pasang | Unduh APK dari [Releases](../../releases/latest) | Unduh **`Ambilin-Laptop-Setup-….exe`** dari [Releases](../../releases/latest), jalankan (±27 MB, tanpa admin) |
-| Format | MP4, MP3, M4A, Asli, foto | MP4, WEBM, MP3, M4A, Asli, foto |
-| Kualitas | Video Terbaik–144p, MP3 320/192/128 kbps, **dengan perkiraan ukuran** | Video Terbaik/4K–144p, MP3 320/192/128 kbps |
-| Bagikan → Ambilin | ✅ (bisa langsung masuk antrean) | — |
-| Unduh di latar belakang + notifikasi | ✅ | — |
-| Antrean & banyak link sekaligus | ✅ | — |
-| Potong bagian video/audio | ✅ | — |
-| Subtitle (tanam / .srt) | ✅ | — |
-| Pilih item dari playlist | ✅ | — |
-| Galeri hasil (tab Hasil) | ✅ | Riwayat |
+| Format | MP4, MP3, M4A, Asli, foto | MP4, MP3, M4A, Asli, foto |
+| Kualitas | Video Terbaik–144p, MP3 320/192/128 kbps | Video Terbaik/4K–144p, MP3 320/192/128 kbps |
+| Perkiraan ukuran sebelum mengunduh | ✅ | ✅ |
+| Sekali ketuk: Bahan ajar, Hemat kuota, Audio saja | ✅ | ✅ |
+| Antrean & banyak link sekaligus | ✅ | ✅ |
+| Potong bagian video/audio | ✅ | ✅ |
+| Subtitle (tanam / .srt) | ✅ | ✅ Indonesia & Inggris |
+| Pilih item dari playlist | ✅ | ✅ |
+| Foto & carousel | ✅ | ✅ |
+| Notifikasi saat selesai | ✅, unduhan jalan di latar belakang | ✅ |
+| Isi link otomatis | Bagikan → Ambilin | dari link yang baru disalin |
+| Galeri hasil | ✅ tab Hasil | Riwayat (Buka / Folder) |
 | Thumbnail & caption + sumber (.txt) | ✅ | — |
-| Login IG/FB/X di aplikasi | ✅ | lewat cookies browser |
-| Cek pembaruan aplikasi | ✅ | otomatis tiap dibuka |
 | Unduh hanya Wi-Fi, folder per platform | ✅ | — |
-| Foto & carousel | ✅ IG, X, Threads, Pinterest, TikTok, FB | ✅ |
-| X & Threads | ✅ | X saja |
+| Login IG/FB/X | ✅ di aplikasi | lewat login browser (Firefox paling andal) |
+| Tema gelap/terang | ✅ | ✅ |
+| Update dari dalam aplikasi | ✅ | ✅ |
 
 ## Memasang di HP
 
@@ -47,7 +49,7 @@ Semua hasil tersimpan di **Download/Ambilin**.
 3. Buka **Ambilin** dari Start Menu. Ambilin terbuka di jendelanya sendiri seperti aplikasi biasa, tanpa browser dan tanpa jendela hitam.
 
 Installer sekitar 27 MB; setelah terpasang sekitar 35 MB. Tidak perlu hak admin. Ambilin terpasang di `%LOCALAPPDATA%\Ambilin`,
-dan mesin unduhnya (yt-dlp) memperbarui diri otomatis. Untuk versi baru, cukup jalankan installer berikutnya.
+dan mesin unduhnya (yt-dlp) memperbarui diri otomatis. Untuk versi baru, buka lonceng 🔔 lalu tekan **Perbarui sekarang**.
 Hasil unduhan tersimpan di folder **Unduhan\Ambilin**.
 
 > Pernah memasang versi lama (v1.0.18 ke bawah, berbasis Python)? Versi baru terpasang terpisah.
@@ -83,7 +85,8 @@ Aplikasi HP dan laptop membaca dua sumber, tanpa server dan tanpa pelacakan:
 
 1. [`meta/info.json`](meta/info.json): pengumuman dan tautan donasi (dibaca dari cabang `main`).
 2. Rilis terbaru di GitHub Releases: bila versinya lebih baru, muncul **"Update tersedia vX.Y.Z"**
-   berisi catatan rilis dan tombol unduh (APK sesuai prosesor HP, atau installer laptop).
+   berisi catatan rilis dan tombol **Perbarui sekarang**. Berkas yang cocok (APK sesuai prosesor HP, atau installer laptop)
+   diunduh dari Releases, dicocokkan dengan SHA-256 dari GitHub, lalu dipasang.
 
 Aplikasi memeriksa paling sering sekali per 6 jam (atau saat menekan **Periksa sekarang**).
 Kalau sedang offline, aplikasi diam saja dan memakai data terakhir. Update tidak pernah dipaksakan.

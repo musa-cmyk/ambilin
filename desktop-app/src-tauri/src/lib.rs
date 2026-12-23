@@ -61,11 +61,35 @@ fn self_test(out: &Path) -> i32 {
     if ok { 0 } else { 1 }
 }
 
+/// `Ambilin.exe --test-update`: acts as version 1.0.1 and updates to the latest release through the same
+/// code as the bell (used by the build machine).
+fn test_update() -> i32 {
+    let data = std::env::temp_dir().join("ambilin-test-update");
+    let core = App::new(tools(Path::new("bin"), &data), &data, data.join("unduhan"), "1.0.1".into(), None);
+    let step = |p: &str| core.api(p, &Value::Null);
+    if step("/standar/refresh").is_err() || step("/standar/update/start").is_err() {
+        return 2;
+    }
+    for _ in 0..600 {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        match step("/standar/update").unwrap_or_default()["status"].as_str() {
+            Some("downloading") => continue,
+            Some("ready") => return if step("/standar/update/install").is_ok() { 0 } else { 4 },
+            _ => return 3,
+        }
+    }
+    5
+}
+
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--self-test") {
         let out = args.get(2).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("ambilin-self-test.json"));
         std::process::exit(self_test(&out));
+    }
+
+    if args.get(1).map(String::as_str) == Some("--test-update") {
+        std::process::exit(test_update());
     }
 
     tauri::Builder::default()
@@ -78,6 +102,15 @@ pub fn run() {
             let version = app.package_info().version.to_string();
             let core = App::new(tools(&res.join("bin"), &data), &data, downloads, version, Some(res.join("qr_dukung.png")));
             core.start_background(true);
+            let handle = app.handle().clone();
+            // Give the screen a moment to get its answer before the window closes.
+            let _ = core.on_quit.set(Box::new(move || {
+                let h = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(600));
+                    h.exit(0);
+                });
+            }));
             app.manage(core);
             Ok(())
         })

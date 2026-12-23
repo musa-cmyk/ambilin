@@ -145,7 +145,7 @@ private fun DrawScope.opening(t: Float, measurer: TextMeasurer) {
         clipPath(iris) {
             drawRect(GREEN, size = Size(w, h))
 
-            val r0 = minOf(w * .46f, h * .42f, 330f)
+            val r0 = minOf(w * .46f, h / 2 - 90, 330f)
             CARDS.forEachIndexed { i, col ->
                 val k = span(t, CARD0 + i * GAP, CARD0 + i * GAP + FALL)
                 if (k <= 0f || k >= 1f) return@forEachIndexed

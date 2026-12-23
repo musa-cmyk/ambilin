@@ -94,9 +94,13 @@ function Photo([string]$name, [int]$w) {
   $t = [Convert]::ToBase64String($ms.ToArray())
   for ($i = 0; $i -lt $t.Length; $i += 3000) { "IMG|{0}|{1}|{2}" -f $name, ($i / 3000), $t.Substring($i, [Math]::Min(3000, $t.Length - $i)) }
 }
+# First start prepares WebView2 (slow on a fresh machine); film the second one, like everyday use
+$app = Start-Process -FilePath $exe.FullName -PassThru; Start-Sleep -Seconds 20
+if ($app.HasExited) { throw "Jendela Ambilin menutup sendiri saat dibuka" }
+Stop-Process -Id $app.Id -Force; Start-Sleep -Seconds 3
 $app = Start-Process -FilePath $exe.FullName -PassThru
 $lines = @()
-for ($n = 10; $n -lt 34; $n++) { $lines += Photo "buka-$n.jpg" 420; Start-Sleep -Milliseconds 200 } # the opening animation
+for ($n = 10; $n -lt 58; $n++) { $lines += Photo "buka-$n.jpg" 420; Start-Sleep -Milliseconds 60 } # the opening animation
 Start-Sleep -Seconds 9
 $lines += Photo "jendela.jpg" 1024
 $lines | ForEach-Object { Write-Host $_ }

@@ -36,7 +36,7 @@
     c.fillStyle = GREEN; c.fillRect(0, 0, W, H);
 
     // Cards: curved, turning fall from an arc above, with a fading tail
-    const R = Math.min(W * .46, H * .42, 330);
+    const R = Math.min(W * .46, H / 2 - 90, 330);
     CARDS.forEach((col, i) => {
       const k = span(t, DOT0 + i * GAP, DOT0 + i * GAP + FALL);
       if (k <= 0 || k >= 1) return;

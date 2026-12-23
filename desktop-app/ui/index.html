@@ -743,14 +743,18 @@ async function refreshStatus(){
     const st = await api("/api/status"); state.local = st.local; state.fast = !!st.fast_youtube;
     const parts = ["Mesin yt-dlp "+st.ytdlp, "FFmpeg "+(st.ffmpeg?"siap":"<b>tidak ditemukan</b>"), "YouTube "+(state.fast?"mode cepat":"mode hemat")];
     if(st.cookies_file) parts.push("cookies.txt terpasang");
-    $("#foot").innerHTML = parts.join(" · ") + "<br>Unduh hanya konten milik sendiri atau yang Anda punya izin untuk menyimpannya."
+    drawFoot(parts.join(" · "));
+  }catch{}
+}
+function drawFoot(line){
+  $("#foot").innerHTML = line + "<br>Unduh hanya konten milik sendiri atau yang Anda punya izin untuk menyimpannya."
       + '<br><a class="link" href="#" data-act="support">☕ Dukung Pengembang</a> · '
       + '<a class="link" href="#" data-act="about">Tentang</a>';
-  }catch{}
 }
 applyTheme();
 (async ()=>{
-  await refreshStatus(); loadHistory(); pollQueue(true);
+  // The engine can take many seconds to report its version on a cold start: nothing else waits for it.
+  drawFoot("Menyiapkan mesin unduh…"); refreshStatus(); loadHistory(); pollQueue(true);
   try{ const s = await api("/api/settings"); state.autoClip = s.auto_clip!==false;
     if(s.theme && s.theme!==themeMode){ themeMode=s.theme; try{ localStorage.setItem("tema",s.theme); }catch{} applyTheme(); } }catch{}
   autoClip();

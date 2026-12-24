@@ -1,41 +1,59 @@
+<p align="center"><img src="docs/gambar/banner.webp" width="100%" alt="Ambilin di laptop Windows dan HP Android"></p>
+
+<p align="center">
+  <a href="https://github.com/musa-cmyk/ambilin/releases/latest/download/Ambilin.apk"><img src="docs/gambar/tombol-android.webp" height="62" alt="Unduh untuk Android"></a>
+  &nbsp;
+  <a href="https://github.com/musa-cmyk/ambilin/releases/latest"><img src="docs/gambar/tombol-windows.webp" height="62" alt="Unduh untuk Windows"></a>
+</p>
+
 # Ambilin
 
-**Ambil video, audio, dan foto dari sosmed. Tinggal tempel link, pilih format dan kualitasnya.**
+Ambil video, audio, dan foto dari YouTube, TikTok, Instagram, Facebook, X, Threads, Pinterest, dan kanal publik Telegram. Gratis, tanpa iklan, dan open source.
 
-Dibuat oleh **musa-cmyk · Ruang Digital** · [☕ Dukung pengembangan](https://saweria.co/pixeldev) · Lisensi [GPL-3.0-or-later + NOTICE](#lisensi)
+Dibuat oleh **musa-cmyk · Ruang Digital** · [Dukung pengembangan](https://saweria.co/pixeldev) · [Lisensi GPL-3.0-or-later + NOTICE](#lisensi)
 
-Platform yang didukung: YouTube · TikTok · Instagram · Facebook · X · Threads · Pinterest · Telegram (kanal publik)
+## Cara pakai
 
-Ambilin tersedia dalam dua versi:
+| 1. Tempel link | 2. Pilih kualitas | 3. Tunggu selesai | 4. Buka hasilnya |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/gambar/hp-1-tempel.webp" width="200" alt="Link sudah ditempel dan video dikenali"> | <img src="docs/gambar/hp-2-pilih.webp" width="200" alt="Pilihan format dan kualitas beserta ukurannya"> | <img src="docs/gambar/hp-3-unduh.webp" width="200" alt="Unduhan berjalan di antrean"> | <img src="docs/gambar/hp-4-hasil.webp" width="200" alt="Video tersimpan di tab Hasil"> |
+| Atau tekan **Bagikan → Ambilin** dari aplikasi sosmed | Ukuran berkas terlihat sebelum mengunduh | Link berikutnya bisa langsung ditambahkan | Tersimpan di **Download/Ambilin** |
 
-| | 📱 HP Android | 💻 Laptop Windows |
+## Tampilan di laptop
+
+| Tema terang | Tema gelap |
+|:---:|:---:|
+| <img src="docs/gambar/laptop-terang.webp" alt="Ambilin di laptop, tema terang"> | <img src="docs/gambar/laptop-gelap.webp" alt="Ambilin di laptop, tema gelap"> |
+
+<sub>Layar diambil dari aplikasinya langsung. Video "Daur Air" adalah contoh buatan sendiri.</sub>
+
+## Fitur
+
+| | HP Android | Laptop Windows |
 |---|---|---|
-| Folder | [`android/`](android) | [`desktop-app/`](desktop-app) |
-| Cara pasang | Unduh APK dari [Releases](../../releases/latest) | Unduh **`Ambilin-Laptop-Setup-….exe`** dari [Releases](../../releases/latest), jalankan (±27 MB, tanpa admin) |
 | Format | MP4, MP3, M4A, Asli, foto | MP4, MP3, M4A, Asli, foto |
 | Kualitas | Video Terbaik–144p, MP3 320/192/128 kbps | Video Terbaik/4K–144p, MP3 320/192/128 kbps |
-| Perkiraan ukuran sebelum mengunduh | ✅ | ✅ |
-| Sekali ketuk: Bahan ajar, Hemat kuota, Audio saja | ✅ | ✅ |
-| Antrean & banyak link sekaligus | ✅ | ✅ |
-| Potong bagian video/audio | ✅ | ✅ |
-| Subtitle (tanam / .srt) | ✅ | ✅ Indonesia & Inggris |
-| Pilih item dari playlist | ✅ | ✅ |
-| Foto & carousel | ✅ | ✅ |
-| Notifikasi saat selesai | ✅, unduhan jalan di latar belakang | ✅ |
+| Perkiraan ukuran sebelum mengunduh | Ada | Ada |
+| Sekali ketuk: Bahan ajar, Hemat kuota, Audio saja | Ada | Ada |
+| Antrean & banyak link sekaligus | Ada | Ada |
+| Potong bagian video/audio | Ada | Ada |
+| Subtitle (tanam / .srt) | Ada | Indonesia & Inggris |
+| Pilih item dari playlist | Ada | Ada |
+| Foto & carousel | Ada | Ada |
+| Notifikasi saat selesai | Ada, unduhan jalan di latar belakang | Ada |
 | Isi link otomatis | Bagikan → Ambilin | dari link yang baru disalin |
-| Galeri hasil | ✅ tab Hasil | Riwayat (Buka / Folder) |
-| Thumbnail & caption + sumber (.txt) | ✅ | — |
-| Unduh hanya Wi-Fi, folder per platform | ✅ | — |
-| Login IG/FB/X | ✅ di aplikasi | lewat login browser (Firefox paling andal) |
-| Tema gelap/terang | ✅ | ✅ |
-| Bagikan aplikasi ke teman (APK atau link) | ✅ | — |
-| Update dari dalam aplikasi | ✅ | ✅ |
+| Galeri hasil | Tab Hasil | Riwayat (Buka / Folder) |
+| Thumbnail & caption + sumber (.txt) | Ada | Belum |
+| Unduh hanya Wi-Fi, folder per platform | Ada | Belum |
+| Login IG/FB/X | Di dalam aplikasi | lewat login browser (Firefox paling andal) |
+| Tema gelap/terang | Ada | Ada |
+| Bagikan aplikasi ke teman (APK atau link) | Ada | Belum |
+| Update dari dalam aplikasi | Ada | Ada |
 
 ## Memasang di HP
 
-1. Buka halaman [Releases terbaru](../../releases/latest) dari HP.
-2. Unduh **`Ambilin-HP-arm64-….apk`**, file yang cocok untuk hampir semua HP sekarang.
-   Kalau gagal dipasang, pakai `Ambilin-HP-universal-….apk`.
+1. Ketuk tombol **Unduh untuk Android** di atas. Berkasnya cocok untuk hampir semua HP sekarang.
+2. Kalau gagal dipasang, ambil `Ambilin-HP-universal-….apk` di [Releases](../../releases/latest).
 3. Buka file APK-nya, lalu izinkan **Instal dari sumber ini**.
 4. Saat pertama dibuka, Ambilin menyiapkan mesin unduhnya selama beberapa detik.
 
@@ -50,7 +68,7 @@ Semua hasil tersimpan di **Download/Ambilin**.
 3. Buka **Ambilin** dari Start Menu. Ambilin terbuka di jendelanya sendiri seperti aplikasi biasa, tanpa browser dan tanpa jendela hitam.
 
 Installer sekitar 27 MB; setelah terpasang sekitar 35 MB. Tidak perlu hak admin. Ambilin terpasang di `%LOCALAPPDATA%\Ambilin`,
-dan mesin unduhnya (yt-dlp) memperbarui diri otomatis. Untuk versi baru, buka lonceng 🔔 lalu tekan **Perbarui sekarang**.
+dan mesin unduhnya (yt-dlp) memperbarui diri otomatis. Untuk versi baru, buka ikon lonceng lalu tekan **Perbarui sekarang**.
 Hasil unduhan tersimpan di folder **Unduhan\Ambilin**.
 
 > Pernah memasang versi lama (v1.0.18 ke bawah, berbasis Python)? Versi baru terpasang terpisah.
@@ -71,7 +89,12 @@ Setiap push ke `main` memicu GitHub Actions untuk membangun APK dan installer la
 
 Untuk build lokal: buka folder `android/` di Android Studio, atau jalankan `cd android && ./gradlew :app:assembleRelease`.
 
-## ☕ Dukung Proyek Ini
+### Memperbarui gambar di README
+
+1. Jalankan workflow **Potret layar untuk README** di tab Actions, lalu unduh hasilnya (`potret`). Untuk laptop, pakai `desktop-app/scripts/potret.py`.
+2. Potong baris status dari gambar HP, lalu rangkai dengan `python3 docs/gambar/susun.py <folder-gambar>`.
+
+## Dukung Proyek Ini
 
 Ambilin gratis, tanpa iklan, dan open source. Kalau aplikasi ini membantu, dukung **pengembangannya**
 (perbaikan, fitur baru, pemeliharaan) lewat **[Saweria](https://saweria.co/pixeldev)**.
@@ -80,7 +103,7 @@ Dukungan ini untuk pengembangan aplikasi, bukan bayaran untuk mengunduh konten. 
 
 <img src="desktop/static/qr_dukung.png" width="180" alt="QR Saweria">
 
-## Info, pengumuman & pembaruan (lonceng 🔔)
+## Info, pengumuman & pembaruan (ikon lonceng)
 
 Aplikasi HP dan laptop membaca dua sumber, tanpa server dan tanpa pelacakan:
 
@@ -92,7 +115,8 @@ Aplikasi HP dan laptop membaca dua sumber, tanpa server dan tanpa pelacakan:
 Aplikasi memeriksa paling sering sekali per 6 jam (atau saat menekan **Periksa sekarang**).
 Kalau sedang offline, aplikasi diam saja dan memakai data terakhir. Update tidak pernah dipaksakan.
 
-### Menulis pengumuman
+<details>
+<summary><b>Menulis pengumuman</b></summary>
 
 Tambahkan objek baru di `announcements`, lalu commit ke `main`:
 
@@ -123,6 +147,8 @@ Tambahkan objek baru di `announcements`, lalu commit ke `main`:
 Bagian `donation` mengatur tautan di layar **Dukung Pengembang**. `trakteer` dan `github` boleh kosong;
 tombolnya hanya muncul kalau diisi.
 
+</details>
+
 ## Lisensi
 
 Ambilin berlisensi **GNU GPL-3.0-or-later** ([LICENSE](LICENSE)) dengan **ketentuan tambahan pasal 7(b)**
@@ -132,7 +158,8 @@ di [NOTICE](NOTICE): setiap salinan atau karya turunan wajib tetap menampilkan a
 - Rilis sebelum perubahan ini (tag `build-1` sampai `build-7`) tetap di bawah lisensi lamanya, yaitu GPL-3.0 tanpa ketentuan tambahan.
 - Mulai versi ini, tag rilis berbentuk `v1.0.N`.
 
-### Komponen pihak ketiga
+<details>
+<summary><b>Komponen pihak ketiga</b></summary>
 
 | Komponen | Lisensi | Keterangan |
 |---|---|---|
@@ -143,6 +170,8 @@ di [NOTICE](NOTICE): setiap salinan atau karya turunan wajib tetap menampilkan a
 | FFmpeg 7.1 ramping + LAME | LGPL-2.1-or-later | Ikut di installer laptop, program terpisah, dirakit dari sumber oleh `desktop-app/scripts/build-ffmpeg.sh` |
 | QuickJS-ng | MIT | Ikut di installer laptop, program terpisah |
 | **gallery-dl** | **GPL-2.0-only** | Versi laptop **mengunduhnya dari rilis resminya** saat pertama dibutuhkan, lalu menjalankannya sebagai program terpisah. **Jangan** dimasukkan ke installer Ambilin, karena GPL-2.0-only tidak bisa digabung dengan GPL-3.0 dalam satu karya |
+
+</details>
 
 Folder [`desktop/`](desktop) berisi versi laptop lama (Python), disimpan sebagai arsip dan tidak dirilis lagi.
 

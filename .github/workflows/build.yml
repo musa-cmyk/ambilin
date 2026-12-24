@@ -3,6 +3,8 @@ name: Build Ambilin (HP + Laptop)
 on:
   push:
     branches: [ main, "feat/**", "uji/**" ]
+    # Documentation alone must not become a new version on everyone's phone
+    paths-ignore: [ "README.md", "docs/**", "meta/**", ".github/workflows/potret.yml", "android/uji/**" ]
   workflow_dispatch:
 
 permissions:

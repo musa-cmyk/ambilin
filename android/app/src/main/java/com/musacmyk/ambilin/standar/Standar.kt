@@ -89,6 +89,7 @@ object Standar {
         applyCache()
         _state.update { it.copy(showNudge = shouldNudge()) }
         if (_state.value.update == null) scope.launch { Updater.clean(app) }
+        scope.launch { Bagikan.clean(app) }
         refresh(force = false)
     }
 

@@ -150,7 +150,8 @@ jobs:
           name: windows
           path: out
 
-      - run: ls -la out
+      # Fixed name, so "Bagikan > Kirim link" always leads to the newest APK (standar/Bagikan.kt)
+      - run: cp out/Ambilin-HP-arm64-*.apk out/Ambilin.apk && ls -la out
 
       - uses: softprops/action-gh-release@v2
         with:

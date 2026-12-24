@@ -88,6 +88,19 @@ while time.time() < end and "mp3" not in shell("ls -R /sdcard/Download/Ambilin")
 check("Audio saja menghasilkan MP3", "mp3" in shell("ls -R /sdcard/Download/Ambilin"), shell("ls -R /sdcard/Download/Ambilin").strip().replace("\n", " "))
 shot("1c-hasil"); shell(f"am force-stop {PKG}")
 
+# 2c. Share Ambilin itself
+shell(f"am start -n {PKG}/.MainActivity"); time.sleep(12)
+tap("Bagikan Ambilin"); check("dialog bagikan", bool(wait("Kirim aplikasinya", 15))); shot("1d-bagikan")
+tap("Kirim aplikasinya"); time.sleep(12); shot("1e-kirim-apk")
+own = shell(f"sha256sum $(pm path {PKG} | sed 's/package://')").split()
+sent = shell(f"sha256sum /data/data/{PKG}/cache/bagikan/*.apk").split()
+check("APK yang dikirim sama persis dengan yang terpasang", bool(own and sent) and own[0] == sent[0], sent[-1] if sent else "")
+check("layar pilih aplikasi terbuka (APK)", "Chooser" in top() or "intentresolver" in top(), top()[-90:])
+shell("input keyevent BACK"); time.sleep(3)
+tap("Bagikan Ambilin"); tap("Kirim link unduhan"); time.sleep(8); shot("1f-kirim-link")
+check("layar pilih aplikasi terbuka (link)", "Chooser" in top() or "intentresolver" in top(), top()[-90:])
+shell(f"am force-stop {PKG}")
+
 # 3. Update from inside the app
 shell(f"am start -n {PKG}/.MainActivity"); time.sleep(12)
 tap("Notifikasi"); check("tombol Perbarui sekarang", bool(wait("Perbarui sekarang", 30))); shot("2-lonceng")

@@ -28,6 +28,7 @@ Ambilin tersedia dalam dua versi:
 | Unduh hanya Wi-Fi, folder per platform | ✅ | — |
 | Login IG/FB/X | ✅ di aplikasi | lewat login browser (Firefox paling andal) |
 | Tema gelap/terang | ✅ | ✅ |
+| Bagikan aplikasi ke teman (APK atau link) | ✅ | — |
 | Update dari dalam aplikasi | ✅ | ✅ |
 
 ## Memasang di HP

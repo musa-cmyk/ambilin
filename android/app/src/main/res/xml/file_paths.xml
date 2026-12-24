@@ -3,4 +3,5 @@
     <external-path name="downloads" path="Download/" />
     <external-files-path name="app_downloads" path="Download/" />
     <cache-path name="update" path="update/" />
+    <cache-path name="bagikan" path="bagikan/" />
 </paths>

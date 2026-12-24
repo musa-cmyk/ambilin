@@ -35,7 +35,7 @@ def check(name, ok, extra=""):
     if not ok: fails.append(name)
 def top(): return shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity'").strip()
 def crash_log():
-    print(shell("logcat -d -b crash | tail -40")); print(shell(f"logcat -d | grep -iE 'am_kill|am_crash|am_proc_died|Force finishing|Killing .*{PKG}|render.*gone|{PKG}.*died' | tail -20"))
+    print(shell("logcat -d -b crash | tail -40")); print(shell(f"logcat -d -b events,main | grep -iE 'am_kill|am_crash|am_proc_died|Force finishing|Killing .*{PKG}|render.*gone|{PKG}.*died' | tail -20"))
 def cookies(): return shell(f"cat {FILES}/cookies.txt")
 def version(): return re.search(r"versionName=(\S+)", shell(f"dumpsys package {PKG}") or "versionName=?")[1]
 
@@ -55,7 +55,12 @@ check("menu tampil setelah animasi pembuka", bool(find("Cek Link")) and not find
 shell("settings put global animator_duration_scale 0"); shell(f"am force-stop {PKG}"); time.sleep(3)
 
 # 1. Login page closes by itself once a session exists
-shell(f"am start -n {PKG}/.LoginActivity --es site INSTAGRAM"); time.sleep(25)
+for attempt in range(4):
+    shell("logcat -b events -c"); shell(f"am start -n {PKG}/.LoginActivity --es site INSTAGRAM"); time.sleep(25)
+    why = shell(f"logcat -d -b events | grep am_kill | grep {PKG}").strip()
+    # A fresh emulator's Play Services restarts now and then and takes apps using its fonts down with it.
+    if "LoginActivity" in top() or "com.google.android.gms" not in why: break
+    print("diulang, Play Services emulator mati:", why[-170:], flush=True)
 check("layar login terbuka dan tidak menutup sebelum masuk", "LoginActivity" in top(), top())
 if fails: crash_log(); shot("login-gagal"); print("HASIL: berhenti di login"); sys.exit(1)
 pid = shell(f"pidof {PKG}").strip()
@@ -87,6 +92,20 @@ end = time.time() + 90
 while time.time() < end and "mp3" not in shell("ls -R /sdcard/Download/Ambilin"): time.sleep(2)
 check("Audio saja menghasilkan MP3", "mp3" in shell("ls -R /sdcard/Download/Ambilin"), shell("ls -R /sdcard/Download/Ambilin").strip().replace("\n", " "))
 shot("1c-hasil"); shell(f"am force-stop {PKG}")
+
+# 2c. Share Ambilin itself
+shell(f"am start -n {PKG}/.MainActivity"); time.sleep(12)
+tap("Bagikan Ambilin"); check("dialog bagikan", bool(wait("Kirim aplikasinya", 15))); shot("1d-bagikan")
+tap("Kirim aplikasinya"); time.sleep(12); shot("1e-kirim-apk")
+own = shell(f"sha256sum $(pm path {PKG} | sed 's/package://')").split()
+sent = shell(f"sha256sum /data/data/{PKG}/cache/bagikan/*.apk").split()
+check("APK yang dikirim sama persis dengan yang terpasang", bool(own and sent) and own[0] == sent[0], sent[-1] if sent else "")
+check("layar pilih aplikasi terbuka (APK)", "Chooser" in top() or "intentresolver" in top(), top()[-90:])
+shell("input keyevent BACK"); time.sleep(3)
+tap("Bagikan Ambilin"); tap("Kirim link unduhan"); time.sleep(8); shot("1f-kirim-link")
+check("layar pilih aplikasi terbuka (link)", "Chooser" in top() or "intentresolver" in top(), top()[-90:])
+shell("input keyevent BACK"); time.sleep(3)  # the share sheet is a system screen: it outlives force-stop
+shell(f"am force-stop {PKG}")
 
 # 3. Update from inside the app
 shell(f"am start -n {PKG}/.MainActivity"); time.sleep(12)

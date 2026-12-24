@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -84,6 +85,7 @@ import com.musacmyk.ambilin.UiState
 import com.musacmyk.ambilin.standar.Standar
 import com.musacmyk.ambilin.standar.Diagnostik
 import com.musacmyk.ambilin.standar.ui.AboutDialog
+import com.musacmyk.ambilin.standar.ui.BagikanDialog
 import com.musacmyk.ambilin.standar.ui.CrashOfferDialog
 import com.musacmyk.ambilin.standar.ui.ReportDialog
 import com.musacmyk.ambilin.standar.ui.ByLine
@@ -115,6 +117,7 @@ private fun AmbilinMain(vm: MainViewModel, dialogs: Boolean, onImportCookies: ()
     var showSettings by remember { mutableStateOf(false) }
     var showNotif by remember { mutableStateOf(false) }
     var showSupport by remember { mutableStateOf(false) }
+    var showShare by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var showReport by remember { mutableStateOf(false) }
     val crashed by Diagnostik.crashed.collectAsState()
@@ -145,7 +148,7 @@ private fun AmbilinMain(vm: MainViewModel, dialogs: Boolean, onImportCookies: ()
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            full { Header(unread = std.unread, onBell = { showNotif = true }, onSettings = { showSettings = true }) }
+            full { Header(unread = std.unread, onShare = { showShare = true }, onBell = { showNotif = true }, onSettings = { showSettings = true }) }
             full { Tabs(s.tab, tasks.count { it.active }, history.size, vm::setTab) }
             if (s.tab == 1) {
                 resultsGrid(history, rs, loader, context, vm)
@@ -208,27 +211,31 @@ private fun AmbilinMain(vm: MainViewModel, dialogs: Boolean, onImportCookies: ()
     if (showSupport) SupportDialog(std.donation, onClose = { showSupport = false })
     if (showReport) ReportDialog(onClose = { showReport = false })
     if (crashed && !showReport) CrashOfferDialog(onReport = { showReport = true })
+    if (showShare) BagikanDialog(std.installedVersion, onClose = { showShare = false })
     if (showAbout) AboutDialog(std.installedVersion, onSupport = { showAbout = false; showSupport = true }, onClose = { showAbout = false })
     if (std.showNudge && std.important == null && !showSupport) NudgeDialog(onSupport = { showSupport = true })
 }
 
 @Composable
-private fun Header(unread: Int, onBell: () -> Unit, onSettings: () -> Unit) {
-    Row(verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f)) {
-            Text("Ambilin", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "Tempel link sosmed, pilih format dan kualitas, ambil videonya.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
-            )
-            ByLine(Modifier.padding(top = 2.dp))
+private fun Header(unread: Int, onShare: () -> Unit, onBell: () -> Unit, onSettings: () -> Unit) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Ambilin", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1, modifier = Modifier.weight(1f))
+            IconButton(onClick = onShare) {
+                Icon(Icons.Filled.Share, contentDescription = "Bagikan Ambilin", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TemaButton()
+            NotifBell(unread, onBell)
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Filled.Settings, contentDescription = "Pengaturan", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        TemaButton()
-        NotifBell(unread, onBell)
-        IconButton(onClick = onSettings) {
-            Icon(Icons.Filled.Settings, contentDescription = "Pengaturan", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Text(
+            "Tempel link sosmed, pilih format dan kualitas, ambil videonya.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
+        )
+        ByLine(Modifier.padding(top = 2.dp))
     }
 }
 

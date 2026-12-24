@@ -104,6 +104,7 @@ check("layar pilih aplikasi terbuka (APK)", "Chooser" in top() or "intentresolve
 shell("input keyevent BACK"); time.sleep(3)
 tap("Bagikan Ambilin"); tap("Kirim link unduhan"); time.sleep(8); shot("1f-kirim-link")
 check("layar pilih aplikasi terbuka (link)", "Chooser" in top() or "intentresolver" in top(), top()[-90:])
+shell("input keyevent BACK"); time.sleep(3)  # the share sheet is a system screen: it outlives force-stop
 shell(f"am force-stop {PKG}")
 
 # 3. Update from inside the app

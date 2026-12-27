@@ -147,10 +147,11 @@
   }
 
   // ---------------------------------------------------------------- tentang & atribusi
+  const kredit = teks => esc(teks).replace("Ruang Digital", '<a style="color:inherit" href="https://ruangdigital-id.vercel.app/" target="_blank" rel="noopener">Ruang Digital</a>');
   function openAbout() {
     const c = S.config;
     const m = modal(`<h3>${esc(c.app_name)}</h3><p class="std-muted" style="margin-top:0">Versi ${esc(S.version)}</p>
-      <p><b>${esc(c.attribution)}</b><br><span class="std-muted">Pengunduh video, audio, dan foto dari media sosial. Gratis, tanpa iklan, open source.</span></p>
+      <p><b>${kredit(c.attribution)}</b><br><span class="std-muted">Pengunduh video, audio, dan foto dari media sosial. Gratis, tanpa iklan, open source.</span></p>
       <p style="background:var(--warn-soft);color:var(--warn);padding:10px 12px;border-radius:10px;font-size:14px">${esc(c.usage_note)}</p>
       <p><a class="link" href="${esc(c.repo_url)}" target="_blank" rel="noopener">Kode sumber (GitHub)</a> ·
          <a class="link" href="#" id="stdAboutSup">☕ Dukung pengembangan</a> ·
@@ -168,7 +169,7 @@
 
   function byline() {
     const sub = document.querySelector("header .sub");
-    if (sub && S && !document.querySelector(".std-byline")) sub.insertAdjacentHTML("afterend", `<div class="std-byline">${esc(S.config.byline)}</div>`);
+    if (sub && S && !document.querySelector(".std-byline")) sub.insertAdjacentHTML("afterend", `<div class="std-byline">${kredit(S.config.byline)}</div>`);
   }
 
   // ---------------------------------------------------------------- laporan masalah

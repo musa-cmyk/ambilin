@@ -27,11 +27,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musacmyk.ambilin.standar.StandarConfig
+import com.musacmyk.ambilin.standar.kredit
 
 /** Small, quiet "by …" line for the main screen. */
 @Composable
 fun ByLine(modifier: Modifier = Modifier) {
-    Text(StandarConfig.BYLINE, fontSize = 11.sp, letterSpacing = 0.3.sp, modifier = modifier,
+    Text(kredit(StandarConfig.BYLINE), fontSize = 11.sp, letterSpacing = 0.3.sp, modifier = modifier,
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f))
 }
 
@@ -49,7 +50,7 @@ fun AboutDialog(version: String, onSupport: () -> Unit, onClose: () -> Unit) {
         },
         text = {
             Column(Modifier.heightIn(max = 540.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(StandarConfig.ATTRIBUTION, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(kredit(StandarConfig.ATTRIBUTION), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 Text("Pengunduh video, audio, dan foto dari media sosial. Gratis, tanpa iklan, open source.",
                     fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(10.dp)) {

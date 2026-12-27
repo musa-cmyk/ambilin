@@ -9,7 +9,7 @@ REPO = "ambilin"
 AUTHOR = "musa-cmyk"
 BRAND = "Ruang Digital"
 ATTRIBUTION = f"Dibuat oleh {AUTHOR} · {BRAND}"
-BYLINE = f"by {AUTHOR}"
+BYLINE = f"by {AUTHOR} · {BRAND}"
 
 REPO_URL = f"https://github.com/{OWNER}/{REPO}"
 LICENSE_URL = f"{REPO_URL}/blob/main/LICENSE"

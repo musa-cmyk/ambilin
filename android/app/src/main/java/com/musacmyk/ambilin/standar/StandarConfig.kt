@@ -13,8 +13,9 @@ object StandarConfig {
     // Attribution: the single source for "made by" text (also required by NOTICE, GPL-3.0 §7b).
     const val AUTHOR = "musa-cmyk"
     const val BRAND = "Ruang Digital"
+    const val BRAND_URL = "https://ruangdigital-id.vercel.app/"
     const val ATTRIBUTION = "Dibuat oleh $AUTHOR · $BRAND"
-    const val BYLINE = "by $AUTHOR"
+    const val BYLINE = "by $AUTHOR · $BRAND"
 
     const val REPO_URL = "https://github.com/$OWNER/$REPO"
     const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"

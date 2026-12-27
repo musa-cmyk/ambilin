@@ -10,7 +10,7 @@ pub const REPO: &str = "ambilin";
 pub const AUTHOR: &str = "musa-cmyk";
 pub const BRAND: &str = "Ruang Digital";
 pub const ATTRIBUTION: &str = "Dibuat oleh musa-cmyk · Ruang Digital";
-pub const BYLINE: &str = "by musa-cmyk";
+pub const BYLINE: &str = "by musa-cmyk · Ruang Digital";
 
 pub const REPO_URL: &str = "https://github.com/musa-cmyk/ambilin";
 pub const LICENSE_URL: &str = "https://github.com/musa-cmyk/ambilin/blob/main/LICENSE";
